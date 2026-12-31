@@ -98,7 +98,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                             + Math.round(red * 255) + ", " + Math.round(green * 255) + ", " + Math.round(blue * 255)
                         ), false);
                         return 1;
-                    }))))))))
+                    })))))))
                 .then(Commands.literal("clear").executes(context -> {
                     EFFECTS.clear();
                     saveEffects(context.getSource().getServer());
