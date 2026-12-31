@@ -25,12 +25,16 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         Identifier.fromNamespaceAndPath("energybuilder", "builder"));
     private static final KeyMapping OPEN = KeyMappingHelper.registerKeyMapping(new KeyMapping(
         "key.energybuilder.open", InputConstants.Type.KEYBOARD, InputConstants.KEY_G, CATEGORY));
+    private static final KeyMapping OPEN_FALLBACK = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+        "key.energybuilder.open_fallback", InputConstants.Type.KEYBOARD, InputConstants.KEY_H, CATEGORY));
 
     @Override
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (OPEN.consumeClick()) {
-                if (client.player != null) client.gui.setScreen(new BuilderScreen());
+            if (OPEN.consumeClick() || OPEN_FALLBACK.consumeClick()) {
+                if (client.player != null && !(client.screen instanceof BuilderScreen)) {
+                    client.gui.setScreen(new BuilderScreen());
+                }
             }
         });
     }
@@ -56,6 +60,9 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         private int glowStep = 15;
         private float red2 = 0.55f, green2 = 0.12f, blue2 = 1.0f;
 
+        private int activeTab = 0;
+        private String statusMessage = "";
+
         private BuilderScreen() {
             super(Component.literal("Energy Builder"));
             loadCustomPreset();
@@ -63,43 +70,88 @@ public final class EnergyBuilderClient implements ClientModInitializer {
 
         @Override
         protected void init() {
-            int w = 196;
+            int panelWidth = Math.min(900, this.width - 32);
+            int panelLeft = (this.width - panelWidth) / 2;
+            int previewWidth = Math.max(210, Math.min(300, panelWidth / 3));
+            int controlsLeft = panelLeft + previewWidth + 14;
+            int controlsWidth = panelWidth - previewWidth - 14;
             int gap = 8;
-            int left = (this.width - (w * 2 + gap)) / 2;
-            int right = left + w + gap;
-            int top = Math.max(28, (this.height - 230) / 2);
-            addButton("Style : " + PROFILE_NAMES[profileIndex], left, top, w * 2 + gap, () -> {
-                profileIndex = (profileIndex + 1) % PROFILE_NAMES.length;
-                if (profileIndex == 9) loadCustomPreset(); else applyProfile(profileIndex);
-                refresh();
-            });
-            addButton("Forme : " + SHAPES.get(shapeIndex), left, top + 28, w, () -> {
-                shapeIndex = (shapeIndex + 1) % SHAPES.size(); refresh();
-            });
-            addButton("Taille : " + SIZES[sizeIndex], right, top + 28, w, () -> {
-                sizeIndex = (sizeIndex + 1) % SIZES.length; refresh();
-            });
-            addButton("Couleur A : " + COLOR_NAMES[colorIndex], left, top + 54, w, () -> {
-                colorIndex = (colorIndex + 1) % COLORS.length; refresh();
-            });
-            addButton("Couleur B : " + COLOR_NAMES[color2Index], right, top + 54, w, () -> {
-                color2Index = (color2Index + 1) % COLORS.length;
-                red2=COLORS[color2Index][0]; green2=COLORS[color2Index][1]; blue2=COLORS[color2Index][2]; refresh();
-            });
-            addButton("Animation : " + MODES.get(modeIndex), left, top + 80, w, () -> {
-                modeIndex = (modeIndex + 1) % MODES.size(); refresh();
-            });
-            addButton("Vitesse : " + String.format(java.util.Locale.ROOT, "%.1f", speedStep / 10.0), right, top + 80, w, () -> {
-                speedStep = speedStep >= 20 ? 5 : speedStep + 5; refresh();
-            });
-            addButton("Lueur : " + String.format(java.util.Locale.ROOT, "%.1f", glowStep / 10.0), left, top + 106, w, () -> {
-                glowStep = glowStep >= 35 ? 5 : glowStep + 5; refresh();
-            });
-            addButton("Sauver mon preset", right, top + 106, w, this::saveCustomPreset);
-            addButton("Charger mon preset", left, top + 132, w, () -> { profileIndex=9; loadCustomPreset(); refresh(); });
-            addButton("Aperçu", left, top + 164, w, () -> sendEffectCommand(true));
-            addButton("Placer l’effet", right, top + 164, w, () -> sendEffectCommand(false));
-            addButton("Fermer", left, top + 192, w * 2 + gap, () -> this.minecraft.gui.setScreen(null));
+            int columnWidth = (controlsWidth - gap) / 2;
+            int top = 120;
+
+            String[] tabs = {"Créer", "Modèles", "Aide"};
+            int tabGap = 8;
+            int tabWidth = (panelWidth - tabGap * 2) / 3;
+            for (int i = 0; i < tabs.length; i++) {
+                final int selectedTab = i;
+                int x = panelLeft + i * (tabWidth + tabGap);
+                addButton((activeTab == i ? "◆ " : "") + tabs[i], x, 76, tabWidth, () -> {
+                    activeTab = selectedTab;
+                    refresh();
+                });
+            }
+
+            if (activeTab == 0) {
+                addButton("Style : " + PROFILE_NAMES[profileIndex] + "  ›", controlsLeft, top, controlsWidth, () -> {
+                    profileIndex = (profileIndex + 1) % PROFILE_NAMES.length;
+                    if (profileIndex == 9) loadCustomPreset(); else applyProfile(profileIndex);
+                    refresh();
+                });
+                addButton("Forme : " + SHAPES.get(shapeIndex) + "  ›", controlsLeft, top + 28, columnWidth, () -> {
+                    shapeIndex = (shapeIndex + 1) % SHAPES.size(); refresh();
+                });
+                addButton("Taille : " + SIZES[sizeIndex] + "  ›", controlsLeft + columnWidth + gap, top + 28, columnWidth, () -> {
+                    sizeIndex = (sizeIndex + 1) % SIZES.length; refresh();
+                });
+                addButton("Couleur principale : " + COLOR_NAMES[colorIndex] + "  ›", controlsLeft, top + 56, columnWidth, () -> {
+                    colorIndex = (colorIndex + 1) % COLORS.length; refresh();
+                });
+                addButton("Couleur secondaire : " + COLOR_NAMES[color2Index] + "  ›", controlsLeft + columnWidth + gap, top + 56, columnWidth, () -> {
+                    color2Index = (color2Index + 1) % COLORS.length;
+                    red2=COLORS[color2Index][0]; green2=COLORS[color2Index][1]; blue2=COLORS[color2Index][2]; refresh();
+                });
+                addButton("Animation : " + MODES.get(modeIndex) + "  ›", controlsLeft, top + 84, columnWidth, () -> {
+                    modeIndex = (modeIndex + 1) % MODES.size(); refresh();
+                });
+                addButton("Vitesse : " + String.format(java.util.Locale.ROOT, "%.1fx", speedStep / 10.0) + "  ›",
+                    controlsLeft + columnWidth + gap, top + 84, columnWidth, () -> {
+                        speedStep = speedStep >= 20 ? 5 : speedStep + 5; refresh();
+                    });
+                addButton("Intensité : " + String.format(java.util.Locale.ROOT, "%.1fx", glowStep / 10.0) + "  ›",
+                    controlsLeft, top + 112, columnWidth, () -> {
+                        glowStep = glowStep >= 35 ? 5 : glowStep + 5; refresh();
+                    });
+                addButton("Sauvegarder mon preset", controlsLeft + columnWidth + gap, top + 112, columnWidth, this::saveCustomPreset);
+                addButton("Charger mon preset", controlsLeft, top + 140, controlsWidth, () -> {
+                    profileIndex=9; loadCustomPreset(); refresh();
+                });
+            } else if (activeTab == 1) {
+                for (int i = 0; i < 9; i++) {
+                    final int profile = i;
+                    int x = controlsLeft + (i % 2) * (columnWidth + gap);
+                    int y = top + (i / 2) * 28;
+                    addButton(PROFILE_NAMES[i], x, y, columnWidth, () -> {
+                        profileIndex = profile;
+                        applyProfile(profile);
+                        activeTab = 0;
+                        refresh();
+                    });
+                }
+                addButton("Charger mon preset", controlsLeft + columnWidth + gap, top + 4 * 28, columnWidth, () -> {
+                    profileIndex = 9; loadCustomPreset(); activeTab = 0; refresh();
+                });
+            } else {
+                addButton("Retour à la création", controlsLeft, top + 116, controlsWidth, () -> {
+                    activeTab = 0; refresh();
+                });
+            }
+
+            int bottomY = this.height - 42;
+            int actionGap = 8;
+            int actionWidth = (panelWidth - actionGap * 2) / 3;
+            addButton("Aperçu", panelLeft, bottomY, actionWidth, () -> sendEffectCommand(true));
+            addButton("✦  Placer l’effet", panelLeft + actionWidth + actionGap, bottomY, actionWidth, () -> sendEffectCommand(false));
+            addButton("Fermer", panelLeft + (actionWidth + actionGap) * 2, bottomY, actionWidth, () -> this.minecraft.gui.setScreen(null));
         }
 
         private void addButton(String label, int x, int y, int width, Runnable action) {
@@ -129,14 +181,27 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         }
 
         private void sendEffectCommand(boolean preview) {
-            if (this.minecraft == null || this.minecraft.player == null || this.minecraft.getConnection() == null) return;
+            if (this.minecraft == null || this.minecraft.player == null || this.minecraft.getConnection() == null) {
+                statusMessage = "Entre dans un monde pour utiliser le constructeur.";
+                refresh();
+                return;
+            }
+            boolean commandAvailable = this.minecraft.getConnection().getCommands().getRoot().getChild("energybuilder") != null;
+            if (!commandAvailable) {
+                statusMessage = "Commande absente : mod serveur et permission admin requis.";
+                refresh();
+                return;
+            }
             float[] a = COLORS[colorIndex];
             String command = String.format(java.util.Locale.ROOT,
                 "energybuilder %s %s %.2f %.2f %.2f %.2f %.2f %.2f %s %.1f %.1f",
                 preview ? "custom-preview" : "custom-create", SHAPES.get(shapeIndex), SIZES[sizeIndex],
                 a[0], a[1], a[2], red2, green2, blue2, MODES.get(modeIndex), speedStep / 10.0, glowStep / 10.0);
             this.minecraft.getConnection().sendCommand(command);
-            this.minecraft.gui.setScreen(null);
+            statusMessage = preview
+                ? "Aperçu envoyé. Il reste affiché quelques instants ; ajuste puis reclique."
+                : "Placement envoyé à " + SHAPES.get(shapeIndex) + " — garde le menu ouvert pour continuer.";
+            refresh();
         }
 
         private Path presetFile() {
@@ -180,10 +245,38 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         @Override
         public void extractRenderState(GuiGraphicsExtractor graphics) {
             super.extractRenderState(graphics);
-            graphics.text(this.font, "Choisis un style, ajuste-le, puis prévisualise ou place-le.", (this.width - 320) / 2,
-                Math.max(10, (this.height - 230) / 2 - 18), 0xFFE0E7FF, true);
-            graphics.text(this.font, "Touche d’ouverture : G (modifiable dans Options > Contrôles).",
-                (this.width - 300) / 2, this.height - 24, 0xFF9BAAC6, true);
+            int panelWidth = Math.min(900, this.width - 32);
+            int left = (this.width - panelWidth) / 2;
+            int previewWidth = Math.max(210, Math.min(300, panelWidth / 3));
+            int controlsLeft = left + previewWidth + 14;
+            int top = 120;
+
+            graphics.text(this.font, "ENERGY BUILDER", left, 24, 0xFFB88CFF, true);
+            graphics.text(this.font, "Crée · personnalise · place tes effets", left, 44, 0xFFE0E7FF, true);
+
+            graphics.text(this.font, "APERÇU", left + 10, top + 4, 0xFF69D8FF, true);
+            graphics.text(this.font, "Forme : " + SHAPES.get(shapeIndex), left + 10, top + 28, 0xFFFFFFFF, true);
+            graphics.text(this.font, "Taille : " + SIZES[sizeIndex] + " blocs", left + 10, top + 46, 0xFFCCD5E5, true);
+            graphics.text(this.font, "Couleurs : " + COLOR_NAMES[colorIndex] + " → " + COLOR_NAMES[color2Index],
+                left + 10, top + 64, 0xFFCCD5E5, true);
+            graphics.text(this.font, "Animation : " + MODES.get(modeIndex), left + 10, top + 82, 0xFFCCD5E5, true);
+            graphics.text(this.font, "1. Clique Aperçu pour voir les particules.", left + 10, top + 118, 0xFF9BAAC6, true);
+            graphics.text(this.font, "2. Clique Placer l’effet pour l’enregistrer.", left + 10, top + 136, 0xFF9BAAC6, true);
+            graphics.text(this.font, "Regarde un bloc pour choisir l’emplacement.", left + 10, top + 154, 0xFF9BAAC6, true);
+            graphics.text(this.font, "G ou H : ouvrir · Échap : fermer", left + 10, this.height - 68, 0xFF9BAAC6, true);
+
+            if (activeTab == 2) {
+                graphics.text(this.font, "COMMENT UTILISER LE CONSTRUCTEUR", controlsLeft, top + 4, 0xFFB88CFF, true);
+                graphics.text(this.font, "1. Choisis un style ou ouvre l’onglet Modèles.", controlsLeft, top + 34, 0xFFFFFFFF, true);
+                graphics.text(this.font, "2. Clique les réglages pour faire défiler les options.", controlsLeft, top + 56, 0xFFFFFFFF, true);
+                graphics.text(this.font, "3. Regarde un bloc, puis lance l’aperçu.", controlsLeft, top + 78, 0xFFFFFFFF, true);
+                graphics.text(this.font, "4. Place l’effet pour le sauvegarder dans le monde.", controlsLeft, top + 100, 0xFFFFFFFF, true);
+                graphics.text(this.font, "Le serveur doit avoir le mod et les droits admin.", controlsLeft, top + 122, 0xFFFFCC77, true);
+            }
+            if (!statusMessage.isEmpty()) {
+                graphics.text(this.font, statusMessage, controlsLeft, this.height - 68,
+                    statusMessage.startsWith("Commande absente") ? 0xFFFF7777 : 0xFF79E0A3, true);
+            }
         }
     }
 }
