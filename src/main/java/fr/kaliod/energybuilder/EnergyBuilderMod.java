@@ -354,8 +354,8 @@ public final class EnergyBuilderMod implements ModInitializer {
             .append(Component.literal("§d[Réacteur] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset reactor"))))
             .append(Component.literal("§a[Cristal] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset crystal"))))
             .append(Component.literal("§e[Étoile]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset star")))));
-        player.sendSystemMessage(Component.literal("§6[Cœur] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset core")))
-            .append(Component.literal("§3[Tunnel]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset tunnel"))));
+        player.sendSystemMessage(Component.literal("§6[Cœur]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset core"))));
+        player.sendSystemMessage(Component.literal("§3[Tunnel]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset tunnel"))));
         player.sendSystemMessage(Component.literal("§7[Commandes détaillées]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder help"))));
         player.sendSystemMessage(Component.literal("§8Astuce : clic droit avec la baguette près d'un effet pour le sélectionner."));
     }
