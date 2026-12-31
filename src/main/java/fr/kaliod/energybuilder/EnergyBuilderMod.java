@@ -12,9 +12,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -73,18 +73,18 @@ public final class EnergyBuilderMod implements ModInitializer {
                     return 1;
                 }))
                 .then(Commands.literal("create")
-                    .then(Commands.argument("shape", StringArgumentType.word())
-                    .then(Commands.argument("radius", FloatArgumentType.floatArg(0.5f, 16))
+                    .then(Commands.argument("shape", StringArgument.word())
+                    .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
                     .then(rgbArguments(c -> {
-                        String shape = StringArgumentType.getString(c, "shape").toLowerCase();
+                        String shape = StringArgument.getString(c, "shape").toLowerCase();
                         if (!validShape(shape)) {
                             c.getSource().sendFailure(Component.literal("Forme inconnue. Formes : circle, spiral, sphere, helix, double_helix, cube, star."));
                             return 0;
                         }
-                        float radius = FloatArgumentType.getFloat(c, "radius");
-                        float r = FloatArgumentType.getFloat(c, "red");
-                        float g = FloatArgumentType.getFloat(c, "green");
-                        float b = FloatArgumentType.getFloat(c, "blue");
+                        float radius = FloatArgument.getFloat(c, "radius");
+                        float r = FloatArgument.getFloat(c, "red");
+                        float g = FloatArgument.getFloat(c, "green");
+                        float b = FloatArgument.getFloat(c, "blue");
                         ServerPlayer p = c.getSource().getPlayerOrException();
                         remember();
                         EFFECTS.add(new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY() + 0.15,
@@ -94,25 +94,25 @@ public final class EnergyBuilderMod implements ModInitializer {
                         return 1;
                     })))))
                 .then(Commands.literal("preview")
-                    .then(Commands.argument("shape", StringArgumentType.word())
-                    .then(Commands.argument("radius", FloatArgumentType.floatArg(0.5f, 16))
+                    .then(Commands.argument("shape", StringArgument.word())
+                    .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
                     .then(rgbArguments(c -> {
-                        String shape = StringArgumentType.getString(c, "shape").toLowerCase();
+                        String shape = StringArgument.getString(c, "shape").toLowerCase();
                         if (!validShape(shape)) {
                             c.getSource().sendFailure(Component.literal("Forme inconnue. Formes : circle, spiral, sphere, helix."));
                             return 0;
                         }
                         ServerPlayer p = c.getSource().getPlayerOrException();
                         EnergyEffect sample = new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY()+0.15,
-                            p.getZ(), FloatArgumentType.getFloat(c,"radius"), shape,
-                            FloatArgumentType.getFloat(c,"red"), FloatArgumentType.getFloat(c,"green"), FloatArgumentType.getFloat(c,"blue"));
+                            p.getZ(), FloatArgument.getFloat(c,"radius"), shape,
+                            FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
                         renderEffect((ServerLevel)p.level(), sample, animationTick, true);
                         c.getSource().sendSuccess(() -> Component.literal("§bAperçu affiché. Pour l'enregistrer : /energybuilder create ..."), false);
                         return 1;
                     })))))
                 .then(Commands.literal("preset")
-                    .then(Commands.argument("name", StringArgumentType.word()).executes(c -> {
-                        String name = StringArgumentType.getString(c, "name").toLowerCase();
+                    .then(Commands.argument("name", StringArgument.word()).executes(c -> {
+                        String name = StringArgument.getString(c, "name").toLowerCase();
                         ServerPlayer p = c.getSource().getPlayerOrException();
                         remember();
                         switch (name) {
@@ -144,77 +144,77 @@ public final class EnergyBuilderMod implements ModInitializer {
                         return 1;
                     })))
                 .then(Commands.literal("move")
-                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
-                    .then(Commands.argument("dx", FloatArgumentType.floatArg(-128,128))
-                    .then(Commands.argument("dy", FloatArgumentType.floatArg(-128,128))
-                    .then(Commands.argument("dz", FloatArgumentType.floatArg(-128,128)).executes(c -> {
-                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                    .then(Commands.argument("id", IntegerArgument.integer(0))
+                    .then(Commands.argument("dx", FloatArgument.floatArg(-128,128))
+                    .then(Commands.argument("dy", FloatArgument.floatArg(-128,128))
+                    .then(Commands.argument("dz", FloatArgument.floatArg(-128,128)).executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgument.getInteger(c,"id"));
                         if (e == null) return 0;
                         remember();
-                        e.x += FloatArgumentType.getFloat(c,"dx");
-                        e.y += FloatArgumentType.getFloat(c,"dy");
-                        e.z += FloatArgumentType.getFloat(c,"dz");
+                        e.x += FloatArgument.getFloat(c,"dx");
+                        e.y += FloatArgument.getFloat(c,"dy");
+                        e.z += FloatArgument.getFloat(c,"dz");
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aCréation déplacée."), false);
                         return 1;
                     }))))))
                 .then(Commands.literal("rotate")
-                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
-                    .then(Commands.argument("x", FloatArgumentType.floatArg(-360,360))
-                    .then(Commands.argument("y", FloatArgumentType.floatArg(-360,360))
-                    .then(Commands.argument("z", FloatArgumentType.floatArg(-360,360)).executes(c -> {
-                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                    .then(Commands.argument("id", IntegerArgument.integer(0))
+                    .then(Commands.argument("x", FloatArgument.floatArg(-360,360))
+                    .then(Commands.argument("y", FloatArgument.floatArg(-360,360))
+                    .then(Commands.argument("z", FloatArgument.floatArg(-360,360)).executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgument.getInteger(c,"id"));
                         if (e == null) return 0;
                         remember();
-                        e.rotX += FloatArgumentType.getFloat(c,"x");
-                        e.rotY += FloatArgumentType.getFloat(c,"y");
-                        e.rotZ += FloatArgumentType.getFloat(c,"z");
+                        e.rotX += FloatArgument.getFloat(c,"x");
+                        e.rotY += FloatArgument.getFloat(c,"y");
+                        e.rotZ += FloatArgument.getFloat(c,"z");
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aRotation mise à jour."), false);
                         return 1;
                     }))))))
                 .then(Commands.literal("scale")
-                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
-                    .then(Commands.argument("factor", FloatArgumentType.floatArg(0.1f, 5))
+                    .then(Commands.argument("id", IntegerArgument.integer(0))
+                    .then(Commands.argument("factor", FloatArgument.floatArg(0.1f, 5))
                     .executes(c -> {
-                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgument.getInteger(c,"id"));
                         if (e == null) return 0;
                         remember();
-                        e.radius = Math.min(64, e.radius * FloatArgumentType.getFloat(c,"factor"));
+                        e.radius = Math.min(64, e.radius * FloatArgument.getFloat(c,"factor"));
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aTaille mise à jour. Rayon : " + e.radius), false);
                         return 1;
                     }))))
                 .then(Commands.literal("gradient")
-                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
+                    .then(Commands.argument("id", IntegerArgument.integer(0))
                     .then(rgbArguments(c -> {
-                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgument.getInteger(c,"id"));
                         if (e == null) return 0;
                         remember();
-                        e.r2 = FloatArgumentType.getFloat(c,"red");
-                        e.g2 = FloatArgumentType.getFloat(c,"green");
-                        e.b2 = FloatArgumentType.getFloat(c,"blue");
+                        e.r2 = FloatArgument.getFloat(c,"red");
+                        e.g2 = FloatArgument.getFloat(c,"green");
+                        e.b2 = FloatArgument.getFloat(c,"blue");
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aDeuxième couleur du dégradé : " + rgb(e.r2,e.g2,e.b2)), false);
                         return 1;
                     }))))
                 .then(Commands.literal("glow")
-                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
-                    .then(Commands.argument("intensity", FloatArgumentType.floatArg(0.1f, 4.0f)).executes(c -> {
-                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                    .then(Commands.argument("id", IntegerArgument.integer(0))
+                    .then(Commands.argument("intensity", FloatArgument.floatArg(0.1f, 4.0f)).executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgument.getInteger(c,"id"));
                         if (e == null) return 0;
                         remember();
-                        e.glow = FloatArgumentType.getFloat(c,"intensity");
+                        e.glow = FloatArgument.getFloat(c,"intensity");
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§bIntensité lumineuse visuelle réglée à " + e.glow), false);
                         return 1;
                     }))))
                 .then(Commands.literal("animate")
-                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
-                    .then(Commands.argument("mode", StringArgumentType.word())
-                    .then(Commands.argument("speed", FloatArgumentType.floatArg(-5,5)).executes(c -> {
-                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
-                        String mode = StringArgumentType.getString(c,"mode").toLowerCase();
+                    .then(Commands.argument("id", IntegerArgument.integer(0))
+                    .then(Commands.argument("mode", StringArgument.word())
+                    .then(Commands.argument("speed", FloatArgument.floatArg(-5,5)).executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgument.getInteger(c,"id"));
+                        String mode = StringArgument.getString(c,"mode").toLowerCase();
                         if (e == null) return 0;
                         if (!List.of("rotate","orbit","pulse","breathe","wave","flicker","static").contains(mode)) {
                             c.getSource().sendFailure(Component.literal("Modes : rotate, pulse, wave, static."));
@@ -222,7 +222,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         }
                         remember();
                         e.mode = mode;
-                        e.speed = FloatArgumentType.getFloat(c,"speed");
+                        e.speed = FloatArgument.getFloat(c,"speed");
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aAnimation : " + mode + " / vitesse " + e.speed), false);
                         return 1;
@@ -240,8 +240,8 @@ public final class EnergyBuilderMod implements ModInitializer {
                     }
                     return EFFECTS.size();
                 }))
-                .then(Commands.literal("select").then(Commands.argument("id",IntegerArgumentType.integer(0)).executes(c -> {
-                    int id = IntegerArgumentType.getInteger(c,"id");
+                .then(Commands.literal("select").then(Commands.argument("id",IntegerArgument.integer(0)).executes(c -> {
+                    int id = IntegerArgument.getInteger(c,"id");
                     if (id >= EFFECTS.size()) { c.getSource().sendFailure(Component.literal("ID invalide. Utilise /energybuilder list.")); return 0; }
                     SELECTED.put(c.getSource().getPlayerOrException().getUUID(), id);
                     c.getSource().sendSuccess(() -> Component.literal("§bCréation #" + id + " sélectionnée."), false);
@@ -257,49 +257,49 @@ public final class EnergyBuilderMod implements ModInitializer {
                         " | position " + String.format(java.util.Locale.ROOT,"%.1f %.1f %.1f",e.x,e.y,e.z)), false); return 1;
                 }))
                 .then(Commands.literal("move-selected")
-                    .then(Commands.argument("dx",FloatArgumentType.floatArg(-128,128))
-                    .then(Commands.argument("dy",FloatArgumentType.floatArg(-128,128))
-                    .then(Commands.argument("dz",FloatArgumentType.floatArg(-128,128)).executes(c -> {
+                    .then(Commands.argument("dx",FloatArgument.floatArg(-128,128))
+                    .then(Commands.argument("dy",FloatArgument.floatArg(-128,128))
+                    .then(Commands.argument("dz",FloatArgument.floatArg(-128,128)).executes(c -> {
                         EnergyEffect e = getSelected(c.getSource()); if (e == null) return 0;
-                        remember(); e.x += FloatArgumentType.getFloat(c,"dx"); e.y += FloatArgumentType.getFloat(c,"dy"); e.z += FloatArgumentType.getFloat(c,"dz");
+                        remember(); e.x += FloatArgument.getFloat(c,"dx"); e.y += FloatArgument.getFloat(c,"dy"); e.z += FloatArgument.getFloat(c,"dz");
                         saveEffects(c.getSource().getServer()); c.getSource().sendSuccess(() -> Component.literal("§aSélection déplacée."), false); return 1;
                     })))))
                 .then(Commands.literal("scale-selected")
-                    .then(Commands.argument("factor",FloatArgumentType.floatArg(0.1f,5)).executes(c -> {
+                    .then(Commands.argument("factor",FloatArgument.floatArg(0.1f,5)).executes(c -> {
                         EnergyEffect e = getSelected(c.getSource()); if (e == null) return 0;
-                        remember(); e.radius = Math.min(64,e.radius*FloatArgumentType.getFloat(c,"factor")); saveEffects(c.getSource().getServer());
+                        remember(); e.radius = Math.min(64,e.radius*FloatArgument.getFloat(c,"factor")); saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aTaille de la sélection modifiée."), false); return 1;
                     })))
                 .then(Commands.literal("rotate-selected")
-                    .then(Commands.argument("x",FloatArgumentType.floatArg(-360,360))
-                    .then(Commands.argument("y",FloatArgumentType.floatArg(-360,360))
-                    .then(Commands.argument("z",FloatArgumentType.floatArg(-360,360)).executes(c -> {
+                    .then(Commands.argument("x",FloatArgument.floatArg(-360,360))
+                    .then(Commands.argument("y",FloatArgument.floatArg(-360,360))
+                    .then(Commands.argument("z",FloatArgument.floatArg(-360,360)).executes(c -> {
                         EnergyEffect e = getSelected(c.getSource()); if (e == null) return 0;
-                        remember(); e.rotX += FloatArgumentType.getFloat(c,"x"); e.rotY += FloatArgumentType.getFloat(c,"y"); e.rotZ += FloatArgumentType.getFloat(c,"z");
+                        remember(); e.rotX += FloatArgument.getFloat(c,"x"); e.rotY += FloatArgument.getFloat(c,"y"); e.rotZ += FloatArgument.getFloat(c,"z");
                         saveEffects(c.getSource().getServer()); c.getSource().sendSuccess(() -> Component.literal("§aRotation de la sélection modifiée."), false); return 1;
                     })))))
                 .then(Commands.literal("gradient-selected").then(rgbArguments(c -> {
                     EnergyEffect e = getSelected(c.getSource()); if (e == null) return 0;
-                    remember(); e.r2=FloatArgumentType.getFloat(c,"red"); e.g2=FloatArgumentType.getFloat(c,"green"); e.b2=FloatArgumentType.getFloat(c,"blue");
+                    remember(); e.r2=FloatArgument.getFloat(c,"red"); e.g2=FloatArgument.getFloat(c,"green"); e.b2=FloatArgument.getFloat(c,"blue");
                     saveEffects(c.getSource().getServer()); c.getSource().sendSuccess(() -> Component.literal("§aDégradé de la sélection modifié."), false); return 1;
                 })))
                 .then(Commands.literal("glow-selected")
-                    .then(Commands.argument("intensity",FloatArgumentType.floatArg(0.1f,4)).executes(c -> {
+                    .then(Commands.argument("intensity",FloatArgument.floatArg(0.1f,4)).executes(c -> {
                         EnergyEffect e=getSelected(c.getSource()); if(e==null)return 0;
-                        remember(); e.glow=FloatArgumentType.getFloat(c,"intensity"); saveEffects(c.getSource().getServer());
+                        remember(); e.glow=FloatArgument.getFloat(c,"intensity"); saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§bIntensité de la sélection modifiée."),false); return 1;
                     })))
                 .then(Commands.literal("animate-selected")
-                    .then(Commands.argument("mode",StringArgumentType.word())
-                    .then(Commands.argument("speed",FloatArgumentType.floatArg(-5,5)).executes(c -> {
+                    .then(Commands.argument("mode",StringArgument.word())
+                    .then(Commands.argument("speed",FloatArgument.floatArg(-5,5)).executes(c -> {
                         EnergyEffect e=getSelected(c.getSource()); if(e==null)return 0;
-                        String mode=StringArgumentType.getString(c,"mode").toLowerCase();
+                        String mode=StringArgument.getString(c,"mode").toLowerCase();
                         if(!List.of("rotate","pulse","wave","static").contains(mode)){c.getSource().sendFailure(Component.literal("Modes : rotate, pulse, wave, static."));return 0;}
-                        remember(); e.mode=mode; e.speed=FloatArgumentType.getFloat(c,"speed"); saveEffects(c.getSource().getServer());
+                        remember(); e.mode=mode; e.speed=FloatArgument.getFloat(c,"speed"); saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aAnimation de la sélection modifiée."),false); return 1;
                     }))))
-                .then(Commands.literal("remove").then(Commands.argument("id",IntegerArgumentType.integer(0)).executes(c -> {
-                    int id=IntegerArgumentType.getInteger(c,"id");
+                .then(Commands.literal("remove").then(Commands.argument("id",IntegerArgument.integer(0)).executes(c -> {
+                    int id=IntegerArgument.getInteger(c,"id");
                     if(id>=EFFECTS.size()){c.getSource().sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return 0;}
                     remember(); EFFECTS.remove(id);
                     SELECTED.replaceAll((uuid, selectedId) -> selectedId > id ? selectedId - 1 : selectedId);
@@ -317,15 +317,15 @@ public final class EnergyBuilderMod implements ModInitializer {
                     UNDO.push(copyEffects()); restore(REDO.pop()); SELECTED.clear(); saveEffects(c.getSource().getServer());
                     c.getSource().sendSuccess(() -> Component.literal("§eAction rétablie."),false); return 1;
                 }))
-                .then(Commands.literal("export").then(Commands.argument("name",StringArgumentType.word()).executes(c -> {
-                    String name=safeName(StringArgumentType.getString(c,"name"));
+                .then(Commands.literal("export").then(Commands.argument("name",StringArgument.word()).executes(c -> {
+                    String name=safeName(StringArgument.getString(c,"name"));
                     Path file=exportDir().resolve(name+".ebuild");
                     try { Files.createDirectories(file.getParent()); Files.write(file,serializeEffects(),StandardCharsets.UTF_8);
                         c.getSource().sendSuccess(() -> Component.literal("§aExport terminé : config/energybuilder/exports/"+name+".ebuild"),false); return 1;
                     } catch(IOException ex){c.getSource().sendFailure(Component.literal("Échec export : "+ex.getMessage()));return 0;}
                 })))
-                .then(Commands.literal("import").then(Commands.argument("name",StringArgumentType.word()).executes(c -> {
-                    String name=safeName(StringArgumentType.getString(c,"name"));
+                .then(Commands.literal("import").then(Commands.argument("name",StringArgument.word()).executes(c -> {
+                    String name=safeName(StringArgument.getString(c,"name"));
                     Path file=exportDir().resolve(name+".ebuild");
                     if(!Files.exists(file)){c.getSource().sendFailure(Component.literal("Fichier introuvable : "+file));return 0;}
                     try { List<EnergyEffect> imported=parseEffects(Files.readAllLines(file,StandardCharsets.UTF_8));
@@ -344,9 +344,9 @@ public final class EnergyBuilderMod implements ModInitializer {
 
     private static com.mojang.brigadier.builder.RequiredArgumentBuilder<net.minecraft.commands.CommandSourceStack, Float> rgbArguments(
             com.mojang.brigadier.Command<net.minecraft.commands.CommandSourceStack> action) {
-        return Commands.argument("red", FloatArgumentType.floatArg(0,1))
-            .then(Commands.argument("green", FloatArgumentType.floatArg(0,1))
-            .then(Commands.argument("blue", FloatArgumentType.floatArg(0,1)).executes(action)));
+        return Commands.argument("red", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("green", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("blue", FloatArgument.floatArg(0,1)).executes(action)));
     }
 
     private static void sendMenu(ServerPlayer player) {
