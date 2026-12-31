@@ -163,7 +163,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                             FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
                         e.r2=FloatArgument.getFloat(c,"red2"); e.g2=FloatArgument.getFloat(c,"green2"); e.b2=FloatArgument.getFloat(c,"blue2");
                         e.mode=mode; e.speed=FloatArgument.getFloat(c,"speed"); e.glow=FloatArgument.getFloat(c,"glow");
-                        renderEffect((ServerLevel)p.level(), e, animationTick, true);
+                        renderEffect((ServerLevel)p.level(), e, animationTick);
                         c.getSource().sendSuccess(() -> Component.literal("§aEffet personnalisé placé : " + shape + " / " + mode), false);
                         return 1;
                     })))))))))))))
@@ -601,7 +601,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             }
 
             if (session != null) {
-                int slot = sp.getInventory().selected;
+                int slot = sp.getInventory().getSelectedSlot();
                 int tool = slot < session.wandSlot ? slot : slot - 1;
                 if (tool >= 0 && tool < 8) applyEditTool(sp, session, tool);
                 return net.minecraft.world.InteractionResult.SUCCESS;
@@ -622,13 +622,12 @@ public final class EnergyBuilderMod implements ModInitializer {
 
     private static void enterEditMode(ServerPlayer player) {
         var inventory = player.getInventory();
-        int wandSlot = inventory.selected;
+        int wandSlot = inventory.getSelectedSlot();
         net.minecraft.world.item.ItemStack[] original = new net.minecraft.world.item.ItemStack[9];
         for (int i = 0; i < 9; i++) original[i] = inventory.getItem(i).copy();
-        EditSession session = new EditSession(original, wandSlot, inventory.selected);
+        EditSession session = new EditSession(original, wandSlot, inventory.getSelectedSlot());
         EDITING.put(player.getUUID(), session);
 
-        net.minecraft.world.item.Item item;
         String[] labels = {
             "Tourner −15°", "Tourner +15°", "Monter", "Descendre",
             "Agrandir", "Réduire", "Changer axe", "Supprimer l’effet"
@@ -639,14 +638,12 @@ public final class EnergyBuilderMod implements ModInitializer {
             net.minecraft.world.item.Items.SLIME_BALL, net.minecraft.world.item.Items.MAGMA_CREAM,
             net.minecraft.world.item.Items.COMPASS, net.minecraft.world.item.Items.BARRIER
         };
-        int tool = 0, firstToolSlot = -1;
+        int tool = 0;
         for (int slot = 0; slot < 9; slot++) {
             if (slot == wandSlot) continue;
-            if (firstToolSlot < 0) firstToolSlot = slot;
             inventory.setItem(slot, namedEditTool(icons[tool], labels[tool]));
             tool++;
         }
-        if (firstToolSlot >= 0) inventory.selected = firstToolSlot;
         inventory.setChanged();
         player.inventoryMenu.broadcastChanges();
     }
@@ -662,7 +659,7 @@ public final class EnergyBuilderMod implements ModInitializer {
         if (session == null) return;
         var inventory = player.getInventory();
         for (int i = 0; i < 9; i++) inventory.setItem(i, session.originalItems[i].copy());
-        inventory.selected = session.originalSelectedSlot;
+        inventory.setSelectedSlot(session.originalSelectedSlot);
         inventory.setChanged();
         player.inventoryMenu.broadcastChanges();
     }
@@ -670,22 +667,22 @@ public final class EnergyBuilderMod implements ModInitializer {
     private static void applyEditTool(ServerPlayer player, EditSession session, int tool) {
         int id = SELECTED.getOrDefault(player.getUUID(), -1);
         if (id < 0 || id >= EFFECTS.size()) {
-            player.displayClientMessage(Component.literal("§cAucune création sélectionnée."), true);
+            player.sendSystemMessage(Component.literal("§cAucune création sélectionnée."));
             return;
         }
 
         if (tool == 6) {
             session.rotationAxis = (session.rotationAxis + 1) % 3;
             String axis = session.rotationAxis == 0 ? "X" : session.rotationAxis == 1 ? "Y" : "Z";
-            player.displayClientMessage(Component.literal("§bAxe de rotation : " + axis), true);
+            player.sendSystemMessage(Component.literal("§bAxe de rotation : " + axis));
             return;
         }
         if (tool == 7) {
             remember();
-            removeEffectAt(player.getServer(), id);
-            saveEffects(player.getServer());
+            removeEffectAt(player.serverLevel().getServer(), id);
+            saveEffects(player.serverLevel().getServer());
             exitEditMode(player);
-            player.displayClientMessage(Component.literal("§cEffet supprimé · inventaire restauré."), true);
+            player.sendSystemMessage(Component.literal("§cEffet supprimé · inventaire restauré."));
             return;
         }
 
@@ -701,8 +698,8 @@ public final class EnergyBuilderMod implements ModInitializer {
             case 5 -> { effect.radius = Math.max(0.25f, effect.radius / 1.1f); message = "Taille −10 %"; }
             default -> { return; }
         }
-        saveEffects(player.getServer());
-        player.displayClientMessage(Component.literal("§a" + message + " · axe " + (session.rotationAxis == 0 ? "X" : session.rotationAxis == 1 ? "Y" : "Z")), true);
+        saveEffects(player.serverLevel().getServer());
+        player.sendSystemMessage(Component.literal("§a" + message + " · axe " + (session.rotationAxis == 0 ? "X" : session.rotationAxis == 1 ? "Y" : "Z")));
     }
 
     private static void rotateEffect(EnergyEffect effect, int axis, float degrees) {
