@@ -14,6 +14,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -69,58 +70,75 @@ public final class EnergyBuilderClient implements ClientModInitializer {
 
         @Override
         protected void init() {
-            // All controls are custom drawn and handled in mouseClicked.
+            int left = panelLeft(), width = panelWidth(), top = contentTop(), bottom = contentBottom();
+            int gap = 5, tabW = (width - gap * (TABS.length - 1)) / TABS.length;
+            for (int i = 0; i < TABS.length; i++) {
+                final int selectedTab = i;
+                int tx = left + i * (tabW + gap);
+                addHitbox(tx, 62, tabW, 34, () -> { activeTab = selectedTab; refresh(); });
+            }
+
+            int right = controlsLeft(), controlW = controlsWidth() - 8;
+            int panelY = top + 8, panelH = bottom - top - 16;
+            if (activeTab == 0) {
+                addHitbox(right + 10, panelY + 31, controlW - 20, 48, () -> {
+                    profileIndex = (profileIndex + 1) % PROFILE_NAMES.length;
+                    if (profileIndex == 9) loadCustomPreset(); else applyProfile(profileIndex);
+                });
+                int settingsY = panelY + 88, cellW = controlW / 2 - 20;
+                addHitbox(right + controlW - 62, settingsY, 55, 28, () -> gradient = !gradient);
+                addHitbox(right + 16, settingsY + 30, cellW, 25, () -> handleCreateClick(right + 20, settingsY + 42, panelY));
+                addHitbox(right + controlW / 2 + 4, settingsY + 30, cellW, 25, () -> handleCreateClick(right + controlW - 20, settingsY + 42, panelY));
+                addHitbox(right + 16, settingsY + 58, cellW, 25, () -> handleCreateClick(right + 20, settingsY + 70, panelY));
+                addHitbox(right + controlW / 2 + 4, settingsY + 58, cellW, 25, () -> handleCreateClick(right + controlW - 20, settingsY + 70, panelY));
+                addHitbox(right + 16, settingsY + 86, cellW, 25, () -> handleCreateClick(right + 20, settingsY + 98, panelY));
+                addHitbox(right + controlW / 2 + 4, settingsY + 86, cellW, 25, () -> handleCreateClick(right + controlW - 20, settingsY + 98, panelY));
+                int advancedY = panelY + panelH - 70;
+                addHitbox(right + 16, advancedY + 27, cellW, 25, () -> speedStep = speedStep >= 25 ? 5 : speedStep + 5);
+                addHitbox(right + controlW / 2 + 4, advancedY + 27, cellW, 25, () -> glowStep = glowStep >= 35 ? 5 : glowStep + 5);
+            } else if (activeTab == 1) {
+                int gap2 = 8, cardW = (controlW - 30 - gap2) / 2, cardH = Math.min(48, (panelH - 68) / 5);
+                for (int i = 0; i < PROFILE_NAMES.length; i++) {
+                    final int profile = i;
+                    int cx = right + 10 + (i % 2) * (cardW + gap2), cy = panelY + 54 + (i / 2) * (cardH + 7);
+                    addHitbox(cx, cy, cardW, cardH, () -> {
+                        profileIndex = profile;
+                        if (profile == 9) loadCustomPreset(); else applyProfile(profile);
+                        activeTab = 0;
+                        refresh();
+                    });
+                }
+            } else if (activeTab == 2) {
+                addHitbox(right + 12, panelY + 165, controlW - 24, 48, this::saveCustomPreset);
+                addHitbox(right + 12, panelY + 221, controlW - 24, 48, () -> {
+                    profileIndex = 9; loadCustomPreset(); activeTab = 0; refresh();
+                });
+            } else if (activeTab == 3) {
+                addHitbox(right + 12, panelY + 164, controlW - 24, 38, () -> sendSimpleCommand("undo"));
+                addHitbox(right + 12, panelY + 207, controlW - 24, 38, () -> sendSimpleCommand("redo"));
+                addHitbox(right + 12, panelY + 250, controlW - 24, 38, () -> sendSimpleCommand("remove-selected"));
+            }
+
+            int footerY = this.height - 63, x = left + 10, usable = width - 20, actionGap = 6;
+            int[] widths = {76, 80, 93, Math.max(126, usable / 5), 104, 78};
+            Runnable[] actions = {
+                () -> sendSimpleCommand("undo"),
+                () -> sendSimpleCommand("redo"),
+                () -> sendEffectCommand(true),
+                () -> sendEffectCommand(false),
+                this::saveCustomPreset,
+                () -> { if (this.minecraft != null) this.minecraft.gui.setScreen(null); }
+            };
+            for (int i = 0; i < widths.length; i++) {
+                final Runnable action = actions[i];
+                addHitbox(x, footerY + 8, widths[i], 38, action);
+                x += widths[i] + actionGap;
+            }
         }
 
-        @Override
-        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            double mouseX = event.x(), mouseY = event.y();
-            if (event.button() != 0) return super.mouseClicked(event, doubleClick);
-            int left = panelLeft(), width = panelWidth();
-            int tabY = 62, tabH = 34, tabGap = 5;
-            int tabW = (width - tabGap * (TABS.length - 1)) / TABS.length;
-            if (mouseY >= tabY && mouseY < tabY + tabH) {
-                for (int i = 0; i < TABS.length; i++) {
-                    int x = left + i * (tabW + tabGap);
-                    if (mouseX >= x && mouseX < x + tabW) { activeTab = i; return true; }
-                }
-            }
-
-            int top = contentTop(), bottom = contentBottom();
-            if (mouseY >= top && mouseY < bottom) {
-                if (activeTab == 0) handleCreateClick(mouseX, mouseY, top);
-                else if (activeTab == 1) handleModelsClick(mouseX, mouseY, top);
-                else if (activeTab == 2) handleLibraryClick(mouseX, mouseY, top);
-                else if (activeTab == 3) handleEditClick(mouseX, mouseY, top);
-                else if (activeTab == 4) {
-                    statusMessage = "Export : /energybuilder export <nom>  ·  Import : /energybuilder import <nom>";
-                } else if (activeTab == 5) {
-                    statusMessage = "Touches : G ou H · Clique gauche pour régler · Échap pour fermer.";
-                }
-                return true;
-            }
-
-            int footerY = this.height - 63;
-            if (mouseY >= footerY && mouseY < footerY + 54) {
-                int gap = 6, x = left + 10, usable = width - 20;
-                int[] widths = {76, 80, 93, Math.max(126, usable / 5), 104, 78};
-                String[] ids = {"undo", "redo", "preview", "place", "save", "close"};
-                for (int i = 0; i < ids.length; i++) {
-                    if (mouseX >= x && mouseX < x + widths[i]) {
-                        switch (ids[i]) {
-                            case "undo" -> sendSimpleCommand("undo");
-                            case "redo" -> sendSimpleCommand("redo");
-                            case "preview" -> sendEffectCommand(true);
-                            case "place" -> sendEffectCommand(false);
-                            case "save" -> saveCustomPreset();
-                            case "close" -> this.minecraft.gui.setScreen(null);
-                        }
-                        return true;
-                    }
-                    x += widths[i] + gap;
-                }
-            }
-            return super.mouseClicked(event, doubleClick);
+        private void addHitbox(int x, int y, int width, int height, Runnable action) {
+            this.addRenderableWidget(Button.builder(Component.empty(), button -> action.run())
+                .bounds(x, y, width, height).build());
         }
 
         private void handleCreateClick(double mx, double my, int top) {
