@@ -119,8 +119,17 @@ public final class EnergyBuilderMod implements ModInitializer {
                                 addPreset(p, "helix", 2.5f, 1.0f, 0.35f, 0.02f, 1.0f, 0.8f, 0.15f, "rotate", 1.1f);
                                 addPreset(p, "helix", 2.1f, 1.0f, 0.75f, 0.1f, 1.0f, 0.25f, 0.02f, "rotate", -1.0f);
                             }
+                            case "reactor" -> {
+                                addPreset(p, "double_helix", 2.2f, 0.05f, 0.7f, 1.0f, 0.2f, 0.95f, 1.0f, "orbit", 0.9f);
+                                addPreset(p, "sphere", 1.0f, 0.1f, 0.25f, 1.0f, 0.8f, 0.95f, 1.0f, "breathe", 1.4f);
+                            }
+                            case "crystal" -> {
+                                addPreset(p, "cube", 2.0f, 0.25f, 0.7f, 1.0f, 0.8f, 0.25f, 1.0f, "rotate", 0.35f);
+                                addPreset(p, "star", 2.8f, 1.0f, 0.65f, 0.2f, 1.0f, 0.95f, 0.5f, "pulse", 0.8f);
+                            }
+                            case "star" -> addPreset(p, "star", 3.0f, 0.95f, 0.25f, 0.05f, 1.0f, 0.8f, 0.2f, "flicker", 1.0f);
                             default -> {
-                                c.getSource().sendFailure(Component.literal("Modèles : portal, core, tunnel."));
+                                c.getSource().sendFailure(Component.literal("Modèles : portal, core, tunnel, reactor, crystal, star."));
                                 return 0;
                             }
                         }
@@ -338,7 +347,7 @@ public final class EnergyBuilderMod implements ModInitializer {
         return "§6§lENERGY BUILDER\n"
             +"§e/create <circle|spiral|sphere|helix|double_helix|cube|star> <rayon> <r> <g> <b> §7Créer\n"
             +"§e/preview <forme> <rayon> <r> <g> <b> §7Aperçu temporaire\n"
-            +"§e/preset <portal|core|tunnel> §7Modèle prêt à l'emploi\n"
+            +"§e/preset <portal|core|tunnel|reactor|crystal|star> §7Modèle prêt à l'emploi\n"
             +"§e/list §7Lister | §e/select <id> §7Sélectionner | §e/deselect §7Désélectionner\n"
             +"§e/selected §7Détails | §e/remove <id> §7Supprimer\n"
             +"§e/move-selected <dx> <dy> <dz> §7Déplacer la sélection\n"
