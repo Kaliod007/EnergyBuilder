@@ -110,7 +110,6 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                     addHitbox(cx, cy, cardW, cardH, () -> {
                         profileIndex = profile;
                         if (profile == 9) loadCustomPreset(); else applyProfile(profile);
-                        activeTab = 0;
                         refresh();
                     });
                 }
@@ -257,7 +256,6 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 if (mx >= cx && mx <= cx + cardW && my >= cy && my <= cy + cardH) {
                     profileIndex = i;
                     if (i == 9) loadCustomPreset(); else applyProfile(i);
-                    activeTab = 0;
                     return;
                 }
             }
@@ -559,7 +557,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
 
         private void drawModelsPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
             g.text(this.font, "▣  MODÈLES DE DÉPART", x + 14, y + 14, 0xFFFFD469, true);
-            g.text(this.font, "Clique un modèle pour le charger, puis ajuste chaque valeur.", x + 14, y + 32, 0xFFB8C0DC, false);
+            g.text(this.font, "Clique un modèle : il reste sélectionné aussi dans Créer.", x + 14, y + 32, 0xFFB8C0DC, false);
             int gap = 8, cardW = (w - 30 - gap) / 2, cardH = Math.min(48, (h - 68) / 5);
             for (int i = 0; i < PROFILE_NAMES.length; i++) {
                 int cx = x + 10 + (i % 2) * (cardW + gap), cy = y + 54 + (i / 2) * (cardH + 7);
