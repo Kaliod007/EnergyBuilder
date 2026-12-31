@@ -426,7 +426,9 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 : shapeIndex == 4 ? 72 : shapeIndex == 3 || shapeIndex == 6 ? 80 : 64;
             g.text(this.font, PROFILE_NAMES[profileIndex] + "  ·  " + SIZES[sizeIndex] + "x", x + 14, y + h - 31, 0xFFE7E9FF, true);
 
-            if (shapeIndex <= 2) {
+            if (mode.equals("flicker") && ((long)tick % 32L) >= 12L) {
+                // Leave the same short dark interval between bursts as the in-world emitter.
+            } else if (shapeIndex <= 2) {
                 int segments = shapeIndex == 1 ? 64 : 48;
                 double height = Math.max(3.0, radius * 2.8), width = Math.max(0.08, radius * 0.16);
                 for (int i = 0; i < segments; i++) {
