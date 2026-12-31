@@ -97,6 +97,36 @@ public final class EnergyBuilderMod implements ModInitializer {
                         ), false);
                         return 1;
                     })))))))
+                .then(Commands.literal("list").executes(context -> {
+                    if (EFFECTS.isEmpty()) {
+                        context.getSource().sendSuccess(() -> Component.literal("§7Aucune création enregistrée pour le moment."), false);
+                        return 1;
+                    }
+                    context.getSource().sendSuccess(() -> Component.literal("§6§lCRÉATIONS ENREGISTRÉES"), false);
+                    for (int i = 0; i < EFFECTS.size(); i++) {
+                        EnergyEffect e = EFFECTS.get(i);
+                        final int id = i;
+                        context.getSource().sendSuccess(() -> Component.literal(
+                            "§e#" + id + " §f" + e.shape + " §7— rayon " + e.radius
+                            + " — RGB " + Math.round(e.red * 255) + "/" + Math.round(e.green * 255) + "/" + Math.round(e.blue * 255)
+                            + " §8[" + e.dimension + "]"
+                        ), false);
+                    }
+                    return EFFECTS.size();
+                }))
+                .then(Commands.literal("remove")
+                    .then(Commands.argument("id", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0))
+                        .executes(context -> {
+                            int id = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "id");
+                            if (id >= EFFECTS.size()) {
+                                context.getSource().sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));
+                                return 0;
+                            }
+                            EnergyEffect removed = EFFECTS.remove(id);
+                            saveEffects(context.getSource().getServer());
+                            context.getSource().sendSuccess(() -> Component.literal("§aCréation #" + id + " supprimée (" + removed.shape + ")."), false);
+                            return 1;
+                        })))
                 .then(Commands.literal("clear").executes(context -> {
                     EFFECTS.clear();
                     saveEffects(context.getSource().getServer());
