@@ -1,25 +1,41 @@
 package fr.kaliod.energybuilder;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.Commands;
-import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Vector3f;
 
 public final class EnergyBuilderMod implements ModInitializer {
     private static final String WAND_NAME = "Energy Builder - Wand";
+    private static final List<EnergyEffect> EFFECTS = new ArrayList<>();
+    private static Path saveFile;
+    private static long animationTick;
 
     @Override
     public void onInitialize() {
         registerCommands();
         registerWandUse();
-        System.out.println("[EnergyBuilder] Wand and commands registered.");
+        ServerLifecycleEvents.SERVER_STARTED.register(EnergyBuilderMod::loadEffects);
+        ServerLifecycleEvents.SERVER_STOPPING.register(EnergyBuilderMod::saveEffects);
+        ServerTickEvents.END_SERVER_TICK.register(EnergyBuilderMod::tickEffects);
+        System.out.println("[EnergyBuilder] Persistent energy editor registered.");
     }
 
     private void registerCommands() {
@@ -29,7 +45,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                     && source.getServer().getPlayerList().isOp(player.nameAndId()))
                 .then(Commands.literal("help").executes(context -> {
                     context.getSource().sendSuccess(() -> Component.literal(
-                        "§6Energy Builder §7— §e/energybuilder menu §7| §e/energybuilder wand §7| §e/energybuilder pulse"
+                        "§6Energy Builder §7— §e/energybuilder menu §7| §e/energybuilder wand §7| §e/energybuilder create <circle|spiral> <radius> <red> <green> <blue> §7| §e/energybuilder clear"
                     ), false);
                     return 1;
                 }))
@@ -37,27 +53,56 @@ public final class EnergyBuilderMod implements ModInitializer {
                     context.getSource().sendSuccess(() -> Component.literal(
                         "§6§lENERGY BUILDER\n"
                         + "§e/energybuilder wand §7- Recevoir la baguette\n"
-                        + "§e/energybuilder pulse §7- Tester un cercle d'énergie\n"
-                        + "§7Clic droit avec la baguette : déclencher l'énergie."
+                        + "§e/energybuilder create circle 3 0.1 0.7 1 §7- Créer un cercle bleu\n"
+                        + "§e/energybuilder create spiral 3 1 0.4 0.05 §7- Créer une spirale orange\n"
+                        + "§e/energybuilder clear §7- Supprimer toutes les créations\n"
+                        + "§7Les effets sont animés et sauvegardés au redémarrage."
                     ), false);
                     return 1;
                 }))
                 .then(Commands.literal("wand").executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
-                    ItemStack wand = new ItemStack(Items.BLAZE_ROD);
-                    wand.set(DataComponents.CUSTOM_NAME, Component.literal(WAND_NAME));
+                    var wand = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BLAZE_ROD);
+                    wand.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal(WAND_NAME));
                     player.getInventory().add(wand);
                     context.getSource().sendSuccess(() -> Component.literal(
-                        "§aBaguette Energy Builder reçue ! Clic droit pour l'utiliser."
+                        "§aBaguette Energy Builder reçue ! Clic droit pour l'impulsion."
                     ), false);
                     return 1;
                 }))
-                .then(Commands.literal("pulse").executes(context -> {
-                    ServerPlayer player = context.getSource().getPlayerOrException();
-                    createPulse(player);
-                    context.getSource().sendSuccess(() -> Component.literal(
-                        "§aEnergy Builder : impulsion créée."
-                    ), false);
+                .then(Commands.literal("create")
+                    .then(Commands.argument("shape", StringArgumentType.word())
+                    .then(Commands.argument("radius", FloatArgumentType.floatArg(0.5f, 16.0f))
+                    .then(Commands.argument("red", FloatArgumentType.floatArg(0.0f, 1.0f))
+                    .then(Commands.argument("green", FloatArgumentType.floatArg(0.0f, 1.0f))
+                    .then(Commands.argument("blue", FloatArgumentType.floatArg(0.0f, 1.0f))
+                    .executes(context -> {
+                        ServerPlayer player = context.getSource().getPlayerOrException();
+                        String shape = StringArgumentType.getString(context, "shape").toLowerCase();
+                        if (!shape.equals("circle") && !shape.equals("spiral")) {
+                            context.getSource().sendFailure(Component.literal("Forme inconnue. Utilise circle ou spiral."));
+                            return 0;
+                        }
+                        float radius = FloatArgumentType.getFloat(context, "radius");
+                        float red = FloatArgumentType.getFloat(context, "red");
+                        float green = FloatArgumentType.getFloat(context, "green");
+                        float blue = FloatArgumentType.getFloat(context, "blue");
+                        EFFECTS.add(new EnergyEffect(
+                            player.level().dimension().location().toString(),
+                            player.getX(), player.getY() + 0.15, player.getZ(),
+                            radius, shape, red, green, blue
+                        ));
+                        saveEffects(player.getServer());
+                        context.getSource().sendSuccess(() -> Component.literal(
+                            "§aCréation " + shape + " ajoutée ! RGB : "
+                            + Math.round(red * 255) + ", " + Math.round(green * 255) + ", " + Math.round(blue * 255)
+                        ), false);
+                        return 1;
+                    }))))))))
+                .then(Commands.literal("clear").executes(context -> {
+                    EFFECTS.clear();
+                    saveEffects(context.getSource().getServer());
+                    context.getSource().sendSuccess(() -> Component.literal("§cToutes les créations Energy Builder ont été supprimées."), false);
                     return 1;
                 }))
             )
@@ -65,35 +110,91 @@ public final class EnergyBuilderMod implements ModInitializer {
     }
 
     private void registerWandUse() {
-        UseItemCallback.EVENT.register((player, level, hand) -> {
-            if (!(player instanceof ServerPlayer serverPlayer)) {
-                return InteractionResult.PASS;
-            }
-
-            ItemStack stack = player.getItemInHand(hand);
-            if (!stack.is(Items.BLAZE_ROD)
-                || !stack.has(DataComponents.CUSTOM_NAME)
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
+            if (!(player instanceof ServerPlayer serverPlayer)) return net.minecraft.world.InteractionResult.PASS;
+            var stack = player.getItemInHand(hand);
+            if (!stack.is(net.minecraft.world.item.Items.BLAZE_ROD)
+                || !stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)
                 || !WAND_NAME.equals(stack.getHoverName().getString())) {
-                return InteractionResult.PASS;
+                return net.minecraft.world.InteractionResult.PASS;
             }
-
             createPulse(serverPlayer);
             serverPlayer.sendSystemMessage(Component.literal("§aEnergy Builder : impulsion déclenchée !"));
-            return InteractionResult.SUCCESS;
+            return net.minecraft.world.InteractionResult.SUCCESS;
         });
     }
 
     private static void createPulse(ServerPlayer player) {
-        var level = player.level();
-        double cx = player.getX();
-        double cy = player.getY() + 1.0;
-        double cz = player.getZ();
-        int points = 64;
-        for (int i = 0; i < points; i++) {
-            double angle = (Math.PI * 2.0 * i) / points;
-            double x = cx + Math.cos(angle) * 1.5;
-            double z = cz + Math.sin(angle) * 1.5;
-            level.sendParticles(ParticleTypes.END_ROD, x, cy, z, 1, 0, 0, 0, 0);
+        ServerLevel level = player.level();
+        var dust = new DustParticleOptions(new Vector3f(0.15f, 0.75f, 1.0f), 1.2f);
+        for (int i = 0; i < 48; i++) {
+            double angle = (Math.PI * 2.0 * i) / 48;
+            level.sendParticles(dust, player.getX() + Math.cos(angle) * 1.5,
+                player.getY() + 1.0, player.getZ() + Math.sin(angle) * 1.5, 1, 0, 0, 0, 0);
         }
     }
+
+    private static void tickEffects(MinecraftServer server) {
+        animationTick++;
+        if (animationTick % 4 != 0) return;
+        for (ServerLevel level : server.getAllLevels()) {
+            String dimension = level.dimension().location().toString();
+            for (EnergyEffect effect : EFFECTS) {
+                if (!effect.dimension.equals(dimension)) continue;
+                DustParticleOptions dust = new DustParticleOptions(
+                    new Vector3f(effect.red, effect.green, effect.blue), 1.0f);
+                int points = effect.shape.equals("spiral") ? 48 : 40;
+                for (int i = 0; i < points; i++) {
+                    double angle = (Math.PI * 2.0 * i / points) + animationTick * 0.025;
+                    double x = effect.x + Math.cos(angle) * effect.radius;
+                    double z = effect.z + Math.sin(angle) * effect.radius;
+                    double y = effect.y;
+                    if (effect.shape.equals("spiral")) {
+                        y += ((double) i / points - 0.5) * 3.0;
+                    } else {
+                        y += Math.sin(angle * 2.0 + animationTick * 0.04) * 0.12;
+                    }
+                    level.sendParticles(dust, x, y, z, 1, 0, 0, 0, 0);
+                }
+            }
+        }
+    }
+
+    private static void loadEffects(MinecraftServer server) {
+        saveFile = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder-effects.txt");
+        EFFECTS.clear();
+        if (!Files.exists(saveFile)) return;
+        try {
+            for (String line : Files.readAllLines(saveFile, StandardCharsets.UTF_8)) {
+                String[] p = line.split("\\t");
+                if (p.length != 9) continue;
+                EFFECTS.add(new EnergyEffect(p[0], Double.parseDouble(p[1]), Double.parseDouble(p[2]),
+                    Double.parseDouble(p[3]), Float.parseFloat(p[4]), p[5],
+                    Float.parseFloat(p[6]), Float.parseFloat(p[7]), Float.parseFloat(p[8])));
+            }
+            System.out.println("[EnergyBuilder] Loaded " + EFFECTS.size() + " saved effects.");
+        } catch (Exception e) {
+            System.err.println("[EnergyBuilder] Could not load saved effects: " + e.getMessage());
+        }
+    }
+
+    private static void saveEffects(MinecraftServer server) {
+        if (saveFile == null) {
+            saveFile = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder-effects.txt");
+        }
+        try {
+            Files.createDirectories(saveFile.getParent());
+            List<String> lines = new ArrayList<>();
+            for (EnergyEffect e : EFFECTS) {
+                lines.add(e.dimension + "\\t" + e.x + "\\t" + e.y + "\\t" + e.z + "\\t"
+                    + e.radius + "\\t" + e.shape + "\\t" + e.red + "\\t" + e.green + "\\t" + e.blue);
+            }
+            Files.write(saveFile, lines, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            System.err.println("[EnergyBuilder] Could not save effects: " + e.getMessage());
+        }
+    }
+
+    private record EnergyEffect(String dimension, double x, double y, double z,
+                                float radius, String shape, float red, float green, float blue) {}
 }
