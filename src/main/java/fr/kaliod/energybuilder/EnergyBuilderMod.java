@@ -71,7 +71,13 @@ public final class EnergyBuilderMod implements ModInitializer {
                     return 1;
                 }))
                 .then(Commands.literal("wand").executes(c -> {
-                    ServerPlayer player = c.getSource().getPlayerOrException();
+                    ServerPlayer player;
+        try {
+            player = c.getSource().getPlayerOrException();
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException ex) {
+            c.getSource().sendFailure(Component.literal("Cette commande doit être exécutée par un joueur."));
+            return 0;
+        }
                     var wand = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BLAZE_ROD);
                     wand.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal(WAND_NAME));
                     player.getInventory().add(wand);
