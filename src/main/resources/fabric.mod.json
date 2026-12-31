@@ -3,11 +3,12 @@
   "id": "energybuilder",
   "version": "${version}",
   "name": "Energy Builder",
-  "description": "Server-side builder for persistent animated energy effects.",
+  "description": "Client-guided builder and server-side persistent animated energy effects.",
   "authors": ["Kaliod"],
-  "environment": "server",
+  "environment": "*",
   "entrypoints": {
-    "main": ["fr.kaliod.energybuilder.EnergyBuilderMod"]
+    "main": ["fr.kaliod.energybuilder.EnergyBuilderMod"],
+    "client": ["fr.kaliod.energybuilder.EnergyBuilderClient"]
   },
   "depends": {
     "fabricloader": ">=0.20.1",
