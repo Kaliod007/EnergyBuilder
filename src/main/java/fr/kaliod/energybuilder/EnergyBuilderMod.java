@@ -278,6 +278,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             +"§e/move <id> <dx> <dy> <dz> §7Déplacer\n"
             +"§e/rotate <id> <x> <y> <z> §7Tourner | §e/scale <id> <facteur> §7Redimensionner\n"
             +"§e/gradient <id> <r> <g> <b> §7Deuxième couleur\n"
+            +"§e/glow <id> <intensité> §7Intensité visuelle\n"
             +"§e/animate <id> <rotate|pulse|wave|static> <vitesse> §7Animation\n"
             +"§e/undo §7Annuler | §e/redo §7Rétablir\n"
             +"§e/export <nom> §7Exporter | §e/import <nom> §7Importer\n"
@@ -309,7 +310,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             if(line.isBlank())continue;
             String[] p=line.split("\\t",-1);
             // Accept the first prototype's literal backslash-t separator and 9-field format.
-            if(p.length==1 && line.contains("\\\\t")) p=line.split("\\\\\\\\t",-1);
+            if(p.length==1 && line.contains("\\t")) p=line.split(java.util.regex.Pattern.quote("\\t"),-1);
             if(p.length!=9 && p.length!=19)throw new IllegalArgumentException("Format de création non reconnu.");
             EnergyEffect e=new EnergyEffect(p[0],Double.parseDouble(p[1]),Double.parseDouble(p[2]),Double.parseDouble(p[3]),
                 Float.parseFloat(p[4]),p[5],Float.parseFloat(p[6]),Float.parseFloat(p[7]),Float.parseFloat(p[8]));
