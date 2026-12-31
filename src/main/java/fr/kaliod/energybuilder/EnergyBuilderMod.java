@@ -263,10 +263,33 @@ public final class EnergyBuilderMod implements ModInitializer {
                         remember(); e.rotX += FloatArgumentType.getFloat(c,"x"); e.rotY += FloatArgumentType.getFloat(c,"y"); e.rotZ += FloatArgumentType.getFloat(c,"z");
                         saveEffects(c.getSource().getServer()); c.getSource().sendSuccess(() -> Component.literal("§aRotation de la sélection modifiée."), false); return 1;
                     })))))
+                .then(Commands.literal("gradient-selected").then(rgbArguments(c -> {
+                    EnergyEffect e = getSelected(c.getSource()); if (e == null) return 0;
+                    remember(); e.r2=FloatArgumentType.getFloat(c,"red"); e.g2=FloatArgumentType.getFloat(c,"green"); e.b2=FloatArgumentType.getFloat(c,"blue");
+                    saveEffects(c.getSource().getServer()); c.getSource().sendSuccess(() -> Component.literal("§aDégradé de la sélection modifié."), false); return 1;
+                })))
+                .then(Commands.literal("glow-selected")
+                    .then(Commands.argument("intensity",FloatArgumentType.floatArg(0.1f,4)).executes(c -> {
+                        EnergyEffect e=getSelected(c.getSource()); if(e==null)return 0;
+                        remember(); e.glow=FloatArgumentType.getFloat(c,"intensity"); saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§bIntensité de la sélection modifiée."),false); return 1;
+                    })))
+                .then(Commands.literal("animate-selected")
+                    .then(Commands.argument("mode",StringArgumentType.word())
+                    .then(Commands.argument("speed",FloatArgumentType.floatArg(-5,5)).executes(c -> {
+                        EnergyEffect e=getSelected(c.getSource()); if(e==null)return 0;
+                        String mode=StringArgumentType.getString(c,"mode").toLowerCase();
+                        if(!List.of("rotate","pulse","wave","static").contains(mode)){c.getSource().sendFailure(Component.literal("Modes : rotate, pulse, wave, static."));return 0;}
+                        remember(); e.mode=mode; e.speed=FloatArgumentType.getFloat(c,"speed"); saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§aAnimation de la sélection modifiée."),false); return 1;
+                    }))))
                 .then(Commands.literal("remove").then(Commands.argument("id",IntegerArgumentType.integer(0)).executes(c -> {
                     int id=IntegerArgumentType.getInteger(c,"id");
                     if(id>=EFFECTS.size()){c.getSource().sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return 0;}
-                    remember(); EFFECTS.remove(id); saveEffects(c.getSource().getServer());
+                    remember(); EFFECTS.remove(id);
+                    SELECTED.replaceAll((uuid, selectedId) -> selectedId > id ? selectedId - 1 : selectedId);
+                    SELECTED.entrySet().removeIf(entry -> entry.getValue() == id);
+                    saveEffects(c.getSource().getServer());
                     c.getSource().sendSuccess(() -> Component.literal("§aCréation supprimée."),false); return 1;
                 })))
                 .then(Commands.literal("undo").executes(c -> {
@@ -320,6 +343,8 @@ public final class EnergyBuilderMod implements ModInitializer {
             +"§e/selected §7Détails | §e/remove <id> §7Supprimer\n"
             +"§e/move-selected <dx> <dy> <dz> §7Déplacer la sélection\n"
             +"§e/rotate-selected <x> <y> <z> §7Tourner | §e/scale-selected <facteur> §7Redimensionner\n"
+            +"§e/gradient-selected <r> <g> <b> §7Dégradé\n"
+            +"§e/glow-selected <intensité> §7Intensité | §e/animate-selected <mode> <vitesse> §7Animation\n"
             +"§e/move <id> <dx> <dy> <dz> §7Déplacer\n"
             +"§e/rotate <id> <x> <y> <z> §7Tourner | §e/scale <id> <facteur> §7Redimensionner\n"
             +"§e/gradient <id> <r> <g> <b> §7Deuxième couleur\n"
