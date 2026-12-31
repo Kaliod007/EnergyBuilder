@@ -121,6 +121,34 @@ public final class EnergyBuilderMod implements ModInitializer {
                         c.getSource().sendSuccess(() -> Component.literal("§aEffet personnalisé placé : " + shape + " / " + mode), false);
                         return 1;
                     })))))))))))
+                .then(Commands.literal("custom-preview")
+                    .then(Commands.argument("shape", StringArgument.word())
+                    .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
+                    .then(Commands.argument("red", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("green", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("blue", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("red2", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("green2", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("blue2", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("mode", StringArgument.word())
+                    .then(Commands.argument("speed", FloatArgument.floatArg(-5,5))
+                    .then(Commands.argument("glow", FloatArgument.floatArg(0.1f,4.0f)).executes(c -> {
+                        String shape = StringArgument.getString(c, "shape").toLowerCase();
+                        String mode = StringArgument.getString(c, "mode").toLowerCase();
+                        if (!validShape(shape) || !List.of("rotate","orbit","pulse","breathe","wave","flicker","static").contains(mode)) {
+                            c.getSource().sendFailure(Component.literal("Forme ou animation inconnue."));
+                            return 0;
+                        }
+                        ServerPlayer p = c.getSource().getPlayerOrException();
+                        EnergyEffect e = new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY() + 0.15, p.getZ(),
+                            FloatArgument.getFloat(c,"radius"), shape,
+                            FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
+                        e.r2=FloatArgument.getFloat(c,"red2"); e.g2=FloatArgument.getFloat(c,"green2"); e.b2=FloatArgument.getFloat(c,"blue2");
+                        e.mode=mode; e.speed=FloatArgument.getFloat(c,"speed"); e.glow=FloatArgument.getFloat(c,"glow");
+                        renderEffect((ServerLevel)p.level(), e, animationTick, true);
+                        c.getSource().sendSuccess(() -> Component.literal("§aEffet personnalisé placé : " + shape + " / " + mode), false);
+                        return 1;
+                    })))))))))))
                 .then(Commands.literal("preview")
                     .then(Commands.argument("shape", StringArgument.word())
                     .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
