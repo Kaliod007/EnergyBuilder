@@ -6,22 +6,14 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permission;
-import net.minecraft.server.permissions.PermissionCheck;
-import net.minecraft.server.permissions.PermissionLevel;
 
 public final class EnergyBuilderMod implements ModInitializer {
     @Override
     public void onInitialize() {
-        var adminPermission = Commands.hasPermission(
-            new PermissionCheck.Require(
-                new Permission.HasCommandLevel(PermissionLevel.byId(2))
-            )
-        );
-
         CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
             dispatcher.register(Commands.literal("energybuilder")
-                .requires(adminPermission)
+                .requires(source -> source.getEntity() instanceof ServerPlayer player
+                    && source.getServer().getPlayerList().isOp(player.getGameProfile()))
                 .then(Commands.literal("help").executes(context -> {
                     context.getSource().sendSuccess(() -> Component.literal(
                         "§6Energy Builder §7— commandes : §e/energybuilder pulse"
