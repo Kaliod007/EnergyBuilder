@@ -4,10 +4,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
 import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -23,6 +26,8 @@ import net.minecraft.server.level.ServerPlayer;
 public final class EnergyBuilderMod implements ModInitializer {
     private static final String WAND_NAME = "Energy Builder - Wand";
     private static final List<EnergyEffect> EFFECTS = new ArrayList<>();
+    private static final Deque<List<EnergyEffect>> UNDO = new ArrayDeque<>();
+    private static final Deque<List<EnergyEffect>> REDO = new ArrayDeque<>();
     private static Path saveFile;
     private static long animationTick;
 
@@ -33,7 +38,7 @@ public final class EnergyBuilderMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(EnergyBuilderMod::loadEffects);
         ServerLifecycleEvents.SERVER_STOPPING.register(EnergyBuilderMod::saveEffects);
         ServerTickEvents.END_SERVER_TICK.register(EnergyBuilderMod::tickEffects);
-        System.out.println("[EnergyBuilder] Persistent energy editor registered.");
+        System.out.println("[EnergyBuilder] Builder tools registered.");
     }
 
     private void registerCommands() {
@@ -41,194 +46,338 @@ public final class EnergyBuilderMod implements ModInitializer {
             dispatcher.register(Commands.literal("energybuilder")
                 .requires(source -> source.getEntity() instanceof ServerPlayer player
                     && source.getServer().getPlayerList().isOp(player.nameAndId()))
-                .then(Commands.literal("help").executes(context -> {
-                    context.getSource().sendSuccess(() -> Component.literal(
-                        "§6Energy Builder §7— §e/energybuilder menu §7| §e/energybuilder wand §7| §e/energybuilder create <circle|spiral> <radius> <red> <green> <blue> §7| §e/energybuilder clear"
-                    ), false);
+                .then(Commands.literal("help").executes(c -> {
+                    c.getSource().sendSuccess(() -> Component.literal(helpText()), false);
                     return 1;
                 }))
-                .then(Commands.literal("menu").executes(context -> {
-                    context.getSource().sendSuccess(() -> Component.literal(
-                        "§6§lENERGY BUILDER\n"
-                        + "§e/energybuilder wand §7- Recevoir la baguette\n"
-                        + "§e/energybuilder create circle 3 0.1 0.7 1 §7- Créer un cercle bleu\n"
-                        + "§e/energybuilder create spiral 3 1 0.4 0.05 §7- Créer une spirale orange\n"
-                        + "§e/energybuilder clear §7- Supprimer toutes les créations\n"
-                        + "§7Les effets sont animés et sauvegardés au redémarrage."
-                    ), false);
+                .then(Commands.literal("menu").executes(c -> {
+                    c.getSource().sendSuccess(() -> Component.literal(helpText()), false);
                     return 1;
                 }))
-                .then(Commands.literal("wand").executes(context -> {
-                    ServerPlayer player = context.getSource().getPlayerOrException();
+                .then(Commands.literal("wand").executes(c -> {
+                    ServerPlayer player = c.getSource().getPlayerOrException();
                     var wand = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BLAZE_ROD);
                     wand.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal(WAND_NAME));
                     player.getInventory().add(wand);
-                    context.getSource().sendSuccess(() -> Component.literal(
-                        "§aBaguette Energy Builder reçue ! Clic droit pour l'impulsion."
-                    ), false);
+                    c.getSource().sendSuccess(() -> Component.literal("§aBaguette Energy Builder reçue ! Clic droit pour une impulsion."), false);
                     return 1;
                 }))
                 .then(Commands.literal("create")
                     .then(Commands.argument("shape", StringArgumentType.word())
-                    .then(Commands.argument("radius", FloatArgumentType.floatArg(0.5f, 16.0f))
-                    .then(Commands.argument("red", FloatArgumentType.floatArg(0.0f, 1.0f))
-                    .then(Commands.argument("green", FloatArgumentType.floatArg(0.0f, 1.0f))
-                    .then(Commands.argument("blue", FloatArgumentType.floatArg(0.0f, 1.0f))
-                    .executes(context -> {
-                        ServerPlayer player = context.getSource().getPlayerOrException();
-                        String shape = StringArgumentType.getString(context, "shape").toLowerCase();
-                        if (!shape.equals("circle") && !shape.equals("spiral")) {
-                            context.getSource().sendFailure(Component.literal("Forme inconnue. Utilise circle ou spiral."));
+                    .then(Commands.argument("radius", FloatArgumentType.floatArg(0.5f, 16))
+                    .then(rgbArguments().executes(c -> {
+                        String shape = StringArgumentType.getString(c, "shape").toLowerCase();
+                        if (!validShape(shape)) {
+                            c.getSource().sendFailure(Component.literal("Forme inconnue. Formes : circle, spiral, sphere, helix."));
                             return 0;
                         }
-                        float radius = FloatArgumentType.getFloat(context, "radius");
-                        float red = FloatArgumentType.getFloat(context, "red");
-                        float green = FloatArgumentType.getFloat(context, "green");
-                        float blue = FloatArgumentType.getFloat(context, "blue");
-                        EFFECTS.add(new EnergyEffect(
-                            player.level().dimension().toString(),
-                            player.getX(), player.getY() + 0.15, player.getZ(),
-                            radius, shape, red, green, blue
-                        ));
-                        saveEffects(context.getSource().getServer());
-                        context.getSource().sendSuccess(() -> Component.literal(
-                            "§aCréation " + shape + " ajoutée ! RGB : "
-                            + Math.round(red * 255) + ", " + Math.round(green * 255) + ", " + Math.round(blue * 255)
-                        ), false);
+                        float radius = FloatArgumentType.getFloat(c, "radius");
+                        float r = FloatArgumentType.getFloat(c, "red");
+                        float g = FloatArgumentType.getFloat(c, "green");
+                        float b = FloatArgumentType.getFloat(c, "blue");
+                        ServerPlayer p = c.getSource().getPlayerOrException();
+                        remember();
+                        EFFECTS.add(new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY() + 0.15,
+                            p.getZ(), radius, shape, r, g, b));
+                        saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§aCréation " + shape + " enregistrée. RGB " + rgb(r,g,b)), false);
                         return 1;
-                    })))))))
-                .then(Commands.literal("list").executes(context -> {
+                    })))))
+                .then(Commands.literal("preview")
+                    .then(Commands.argument("shape", StringArgumentType.word())
+                    .then(Commands.argument("radius", FloatArgumentType.floatArg(0.5f, 16))
+                    .then(rgbArguments().executes(c -> {
+                        String shape = StringArgumentType.getString(c, "shape").toLowerCase();
+                        if (!validShape(shape)) {
+                            c.getSource().sendFailure(Component.literal("Forme inconnue. Formes : circle, spiral, sphere, helix."));
+                            return 0;
+                        }
+                        ServerPlayer p = c.getSource().getPlayerOrException();
+                        EnergyEffect sample = new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY()+0.15,
+                            p.getZ(), FloatArgumentType.getFloat(c,"radius"), shape,
+                            FloatArgumentType.getFloat(c,"red"), FloatArgumentType.getFloat(c,"green"), FloatArgumentType.getFloat(c,"blue"));
+                        renderEffect((ServerLevel)p.level(), sample, animationTick, true);
+                        c.getSource().sendSuccess(() -> Component.literal("§bAperçu affiché. Pour l'enregistrer : /energybuilder create ..."), false);
+                        return 1;
+                    })))))
+                .then(Commands.literal("preset")
+                    .then(Commands.argument("name", StringArgumentType.word()).executes(c -> {
+                        String name = StringArgumentType.getString(c, "name").toLowerCase();
+                        ServerPlayer p = c.getSource().getPlayerOrException();
+                        remember();
+                        switch (name) {
+                            case "portal" -> {
+                                addPreset(p, "circle", 3.2f, 0.55f, 0.12f, 1.0f, 0.15f, 0.55f, 1.0f, "wave", 0.8f);
+                                addPreset(p, "circle", 2.7f, 1.0f, 0.45f, 0.05f, 0.1f, 0.4f, 1.0f, "rotate", 1.0f);
+                            }
+                            case "core" -> addPreset(p, "sphere", 2.0f, 0.1f, 0.65f, 1.0f, 1.0f, 0.2f, 0.9f, "pulse", 1.2f);
+                            case "tunnel" -> {
+                                addPreset(p, "helix", 2.5f, 1.0f, 0.35f, 0.02f, 1.0f, 0.8f, 0.15f, "rotate", 1.1f);
+                                addPreset(p, "helix", 2.1f, 1.0f, 0.75f, 0.1f, 1.0f, 0.25f, 0.02f, "rotate", -1.0f);
+                            }
+                            default -> {
+                                c.getSource().sendFailure(Component.literal("Modèles : portal, core, tunnel."));
+                                return 0;
+                            }
+                        }
+                        saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§aModèle " + name + " ajouté à ta position."), false);
+                        return 1;
+                    })))
+                .then(Commands.literal("move")
+                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
+                    .then(Commands.argument("dx", FloatArgumentType.floatArg(-128,128))
+                    .then(Commands.argument("dy", FloatArgumentType.floatArg(-128,128))
+                    .then(Commands.argument("dz", FloatArgumentType.floatArg(-128,128)).executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                        if (e == null) return 0;
+                        remember();
+                        e.x += FloatArgumentType.getFloat(c,"dx");
+                        e.y += FloatArgumentType.getFloat(c,"dy");
+                        e.z += FloatArgumentType.getFloat(c,"dz");
+                        saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§aCréation déplacée."), false);
+                        return 1;
+                    }))))))
+                .then(Commands.literal("rotate")
+                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
+                    .then(Commands.argument("x", FloatArgumentType.floatArg(-360,360))
+                    .then(Commands.argument("y", FloatArgumentType.floatArg(-360,360))
+                    .then(Commands.argument("z", FloatArgumentType.floatArg(-360,360)).executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                        if (e == null) return 0;
+                        remember();
+                        e.rotX += FloatArgumentType.getFloat(c,"x");
+                        e.rotY += FloatArgumentType.getFloat(c,"y");
+                        e.rotZ += FloatArgumentType.getFloat(c,"z");
+                        saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§aRotation mise à jour."), false);
+                        return 1;
+                    }))))))
+                .then(Commands.literal("scale")
+                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
+                    .then(Commands.argument("factor", FloatArgumentType.floatArg(0.1f, 5))
+                    .executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                        if (e == null) return 0;
+                        remember();
+                        e.radius = Math.min(64, e.radius * FloatArgumentType.getFloat(c,"factor"));
+                        saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§aTaille mise à jour. Rayon : " + e.radius), false);
+                        return 1;
+                    }))))
+                .then(Commands.literal("gradient")
+                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
+                    .then(rgbArguments().executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                        if (e == null) return 0;
+                        remember();
+                        e.r2 = FloatArgumentType.getFloat(c,"red");
+                        e.g2 = FloatArgumentType.getFloat(c,"green");
+                        e.b2 = FloatArgumentType.getFloat(c,"blue");
+                        saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§aDeuxième couleur du dégradé : " + rgb(e.r2,e.g2,e.b2)), false);
+                        return 1;
+                    }))))
+                .then(Commands.literal("animate")
+                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
+                    .then(Commands.argument("mode", StringArgumentType.word())
+                    .then(Commands.argument("speed", FloatArgumentType.floatArg(-5,5)).executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                        String mode = StringArgumentType.getString(c,"mode").toLowerCase();
+                        if (e == null) return 0;
+                        if (!List.of("rotate","pulse","wave","static").contains(mode)) {
+                            c.getSource().sendFailure(Component.literal("Modes : rotate, pulse, wave, static."));
+                            return 0;
+                        }
+                        remember();
+                        e.mode = mode;
+                        e.speed = FloatArgumentType.getFloat(c,"speed");
+                        saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§aAnimation : " + mode + " / vitesse " + e.speed), false);
+                        return 1;
+                    }))))))
+                .then(Commands.literal("list").executes(c -> {
                     if (EFFECTS.isEmpty()) {
-                        context.getSource().sendSuccess(() -> Component.literal("§7Aucune création enregistrée pour le moment."), false);
+                        c.getSource().sendSuccess(() -> Component.literal("§7Aucune création enregistrée."), false);
                         return 1;
                     }
-                    context.getSource().sendSuccess(() -> Component.literal("§6§lCRÉATIONS ENREGISTRÉES"), false);
-                    for (int i = 0; i < EFFECTS.size(); i++) {
-                        EnergyEffect e = EFFECTS.get(i);
-                        final int id = i;
-                        context.getSource().sendSuccess(() -> Component.literal(
-                            "§e#" + id + " §f" + e.shape + " §7— rayon " + e.radius
-                            + " — RGB " + Math.round(e.red * 255) + "/" + Math.round(e.green * 255) + "/" + Math.round(e.blue * 255)
-                            + " §8[" + e.dimension + "]"
-                        ), false);
+                    c.getSource().sendSuccess(() -> Component.literal("§6§lCRÉATIONS ENERGY BUILDER"), false);
+                    for (int i=0;i<EFFECTS.size();i++) {
+                        EnergyEffect e=EFFECTS.get(i); final int id=i;
+                        c.getSource().sendSuccess(() -> Component.literal("§e#"+id+" §f"+e.shape+" §7rayon "+e.radius+
+                            " §8| "+rgb(e.red,e.green,e.blue)+" → "+rgb(e.r2,e.g2,e.b2)+" | "+e.mode), false);
                     }
                     return EFFECTS.size();
                 }))
-                .then(Commands.literal("remove")
-                    .then(Commands.argument("id", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0))
-                        .executes(context -> {
-                            int id = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "id");
-                            if (id >= EFFECTS.size()) {
-                                context.getSource().sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));
-                                return 0;
-                            }
-                            EnergyEffect removed = EFFECTS.remove(id);
-                            saveEffects(context.getSource().getServer());
-                            context.getSource().sendSuccess(() -> Component.literal("§aCréation #" + id + " supprimée (" + removed.shape + ")."), false);
-                            return 1;
-                        })))
-                .then(Commands.literal("clear").executes(context -> {
-                    EFFECTS.clear();
-                    saveEffects(context.getSource().getServer());
-                    context.getSource().sendSuccess(() -> Component.literal("§cToutes les créations Energy Builder ont été supprimées."), false);
-                    return 1;
+                .then(Commands.literal("remove").then(Commands.argument("id",IntegerArgumentType.integer(0)).executes(c -> {
+                    int id=IntegerArgumentType.getInteger(c,"id");
+                    if(id>=EFFECTS.size()){c.getSource().sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return 0;}
+                    remember(); EFFECTS.remove(id); saveEffects(c.getSource().getServer());
+                    c.getSource().sendSuccess(() -> Component.literal("§aCréation supprimée."),false); return 1;
+                })))
+                .then(Commands.literal("undo").executes(c -> {
+                    if(UNDO.isEmpty()){c.getSource().sendFailure(Component.literal("Rien à annuler."));return 0;}
+                    REDO.push(copyEffects()); restore(UNDO.pop()); saveEffects(c.getSource().getServer());
+                    c.getSource().sendSuccess(() -> Component.literal("§eDernière action annulée."),false); return 1;
+                }))
+                .then(Commands.literal("redo").executes(c -> {
+                    if(REDO.isEmpty()){c.getSource().sendFailure(Component.literal("Rien à rétablir."));return 0;}
+                    UNDO.push(copyEffects()); restore(REDO.pop()); saveEffects(c.getSource().getServer());
+                    c.getSource().sendSuccess(() -> Component.literal("§eAction rétablie."),false); return 1;
+                }))
+                .then(Commands.literal("export").then(Commands.argument("name",StringArgumentType.word()).executes(c -> {
+                    String name=safeName(StringArgumentType.getString(c,"name"));
+                    Path file=exportDir().resolve(name+".ebuild");
+                    try { Files.createDirectories(file.getParent()); Files.write(file,serializeEffects(),StandardCharsets.UTF_8);
+                        c.getSource().sendSuccess(() -> Component.literal("§aExport terminé : config/energybuilder/exports/"+name+".ebuild"),false); return 1;
+                    } catch(IOException ex){c.getSource().sendFailure(Component.literal("Échec export : "+ex.getMessage()));return 0;}
+                })))
+                .then(Commands.literal("import").then(Commands.argument("name",StringArgumentType.word()).executes(c -> {
+                    String name=safeName(StringArgumentType.getString(c,"name"));
+                    Path file=exportDir().resolve(name+".ebuild");
+                    if(!Files.exists(file)){c.getSource().sendFailure(Component.literal("Fichier introuvable : "+file));return 0;}
+                    try { List<EnergyEffect> imported=parseEffects(Files.readAllLines(file,StandardCharsets.UTF_8));
+                        if(imported.isEmpty()){c.getSource().sendFailure(Component.literal("Fichier vide ou invalide."));return 0;}
+                        remember(); EFFECTS.addAll(imported); saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§a"+imported.size()+" création(s) importée(s)."),false); return imported.size();
+                    } catch(Exception ex){c.getSource().sendFailure(Component.literal("Échec import : "+ex.getMessage()));return 0;}
+                })))
+                .then(Commands.literal("clear").executes(c -> {
+                    remember(); EFFECTS.clear(); saveEffects(c.getSource().getServer());
+                    c.getSource().sendSuccess(() -> Component.literal("§cToutes les créations ont été supprimées."),false); return 1;
                 }))
             )
         );
     }
 
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<net.minecraft.commands.CommandSourceStack, Float> rgbArguments() {
+        return Commands.argument("red", FloatArgumentType.floatArg(0,1))
+            .then(Commands.argument("green", FloatArgumentType.floatArg(0,1))
+            .then(Commands.argument("blue", FloatArgumentType.floatArg(0,1)));
+    }
+
+    private static String helpText() {
+        return "§6§lENERGY BUILDER\n"
+            +"§e/create <circle|spiral|sphere|helix> <rayon> <r> <g> <b> §7Créer\n"
+            +"§e/preview <forme> <rayon> <r> <g> <b> §7Aperçu temporaire\n"
+            +"§e/preset <portal|core|tunnel> §7Modèle prêt à l'emploi\n"
+            +"§e/list §7Lister | §e/remove <id> §7Supprimer\n"
+            +"§e/move <id> <dx> <dy> <dz> §7Déplacer\n"
+            +"§e/rotate <id> <x> <y> <z> §7Tourner | §e/scale <id> <facteur> §7Redimensionner\n"
+            +"§e/gradient <id> <r> <g> <b> §7Deuxième couleur\n"
+            +"§e/animate <id> <rotate|pulse|wave|static> <vitesse> §7Animation\n"
+            +"§e/undo §7Annuler | §e/redo §7Rétablir\n"
+            +"§e/export <nom> §7Exporter | §e/import <nom> §7Importer\n"
+            +"§7RGB entre 0 et 1. Les exports sont dans config/energybuilder/exports.";
+    }
+
+    private static boolean validShape(String s) { return List.of("circle","spiral","sphere","helix").contains(s); }
+    private static String rgb(float r,float g,float b) { return Math.round(r*255)+"/"+Math.round(g*255)+"/"+Math.round(b*255); }
+    private static String safeName(String name) { return name.replaceAll("[^a-zA-Z0-9_-]","_"); }
+    private static Path exportDir() { return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder").resolve("exports"); }
+
+    private static EnergyEffect getEffect(net.minecraft.commands.CommandSourceStack source,int id) {
+        if(id<0 || id>=EFFECTS.size()){source.sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return null;}
+        return EFFECTS.get(id);
+    }
+    private static void addPreset(ServerPlayer p,String shape,float radius,float r,float g,float b,float r2,float g2,float b2,String mode,float speed) {
+        EnergyEffect e=new EnergyEffect(p.level().dimension().toString(),p.getX(),p.getY()+0.15,p.getZ(),radius,shape,r,g,b);
+        e.r2=r2;e.g2=g2;e.b2=b2;e.mode=mode;e.speed=speed;EFFECTS.add(e);
+    }
+    private static void remember() {
+        UNDO.push(copyEffects()); while(UNDO.size()>30) UNDO.removeLast(); REDO.clear();
+    }
+    private static List<EnergyEffect> copyEffects() { List<EnergyEffect> c=new ArrayList<>(); for(EnergyEffect e:EFFECTS)c.add(e.copy()); return c; }
+    private static void restore(List<EnergyEffect> copy) { EFFECTS.clear(); EFFECTS.addAll(copy); }
+    private static List<String> serializeEffects() { List<String> lines=new ArrayList<>(); for(EnergyEffect e:EFFECTS)lines.add(e.serialize());return lines; }
+    private static List<EnergyEffect> parseEffects(List<String> lines) {
+        List<EnergyEffect> parsed=new ArrayList<>();
+        for(String line:lines){if(line.isBlank())continue;String[] p=line.split("\\t",-1);if(p.length!=19)throw new IllegalArgumentException("Format de création non reconnu.");
+            EnergyEffect e=new EnergyEffect(p[0],Double.parseDouble(p[1]),Double.parseDouble(p[2]),Double.parseDouble(p[3]),
+                Float.parseFloat(p[4]),p[5],Float.parseFloat(p[6]),Float.parseFloat(p[7]),Float.parseFloat(p[8]));
+            e.r2=Float.parseFloat(p[9]);e.g2=Float.parseFloat(p[10]);e.b2=Float.parseFloat(p[11]);
+            e.rotX=Float.parseFloat(p[12]);e.rotY=Float.parseFloat(p[13]);e.rotZ=Float.parseFloat(p[14]);
+            e.mode=p[15];e.speed=Float.parseFloat(p[16]);e.glow=Float.parseFloat(p[17]);e.phase=Float.parseFloat(p[18]);parsed.add(e);
+        } return parsed;
+    }
+
     private void registerWandUse() {
-        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
-            if (!(player instanceof ServerPlayer serverPlayer)) return net.minecraft.world.InteractionResult.PASS;
-            var stack = player.getItemInHand(hand);
-            if (!stack.is(net.minecraft.world.item.Items.BLAZE_ROD)
-                || !stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)
-                || !WAND_NAME.equals(stack.getHoverName().getString())) {
-                return net.minecraft.world.InteractionResult.PASS;
-            }
-            createPulse(serverPlayer);
-            serverPlayer.sendSystemMessage(Component.literal("§aEnergy Builder : impulsion déclenchée !"));
-            return net.minecraft.world.InteractionResult.SUCCESS;
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player,level,hand)->{
+            if(!(player instanceof ServerPlayer sp))return net.minecraft.world.InteractionResult.PASS;
+            var stack=player.getItemInHand(hand);
+            if(!stack.is(net.minecraft.world.item.Items.BLAZE_ROD)||!stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)
+                ||!WAND_NAME.equals(stack.getHoverName().getString()))return net.minecraft.world.InteractionResult.PASS;
+            createPulse(sp);sp.sendSystemMessage(Component.literal("§aImpulsion Energy Builder !"));return net.minecraft.world.InteractionResult.SUCCESS;
         });
     }
+    private static void createPulse(ServerPlayer p) {
+        ServerLevel level=p.level();DustParticleOptions dust=new DustParticleOptions(0x26BFFF,1.8f);
+        for(int i=0;i<64;i++){double a=Math.PI*2*i/64;level.sendParticles(dust,p.getX()+Math.cos(a)*1.6,p.getY()+1,p.getZ()+Math.sin(a)*1.6,1,0,0,0,0);}
+    }
 
-    private static void createPulse(ServerPlayer player) {
-        ServerLevel level = player.level();
-        var dust = new DustParticleOptions(0x26BFFF, 1.2f);
-        for (int i = 0; i < 48; i++) {
-            double angle = (Math.PI * 2.0 * i) / 48;
-            level.sendParticles(dust, player.getX() + Math.cos(angle) * 1.5,
-                player.getY() + 1.0, player.getZ() + Math.sin(angle) * 1.5, 1, 0, 0, 0, 0);
+    private static void renderEffect(ServerLevel level,EnergyEffect e,long tick,boolean preview) {
+        int points=e.shape.equals("sphere")?90:(e.shape.equals("spiral")||e.shape.equals("helix")?64:48);
+        double time=tick*0.025*e.speed;
+        double pulse=e.mode.equals("pulse")?1.0+0.12*Math.sin(tick*0.08*e.speed):1.0;
+        for(int i=0;i<points;i++){
+            double t=(double)i/points,angle=Math.PI*2*t+ (e.mode.equals("rotate")?time:0);
+            double radius=e.radius*pulse;
+            double lx,ly,lz;
+            switch(e.shape){
+                case "spiral" -> {lx=Math.cos(angle)*radius;ly=(t-0.5)*3.2;lz=Math.sin(angle)*radius;}
+                case "helix" -> {lx=Math.cos(angle*2)*radius;ly=(t-0.5)*4.0;lz=Math.sin(angle*2)*radius;}
+                case "sphere" -> {double phi=Math.acos(1-2*t);lx=Math.cos(angle)*Math.sin(phi)*radius;ly=Math.cos(phi)*radius;lz=Math.sin(angle)*Math.sin(phi)*radius;}
+                default -> {lx=Math.cos(angle)*radius;ly=e.mode.equals("wave")?Math.sin(angle*2+time)*0.22:0;lz=Math.sin(angle)*radius;}
+            }
+            double rx=Math.toRadians(e.rotX),ry=Math.toRadians(e.rotY),rz=Math.toRadians(e.rotZ);
+            double y1=ly*Math.cos(rx)-lz*Math.sin(rx),z1=ly*Math.sin(rx)+lz*Math.cos(rx);
+            double x2=lx*Math.cos(ry)+z1*Math.sin(ry),z2=-lx*Math.sin(ry)+z1*Math.cos(ry);
+            double x3=x2*Math.cos(rz)-y1*Math.sin(rz),y3=x2*Math.sin(rz)+y1*Math.cos(rz);
+            float blend=(float)t;
+            int color=blendColor(e.red,e.green,e.blue,e.r2,e.g2,e.b2,blend);
+            float size=preview?1.35f:e.glow;
+            level.sendParticles(new DustParticleOptions(color,size),e.x+x3,e.y+y3,e.z+z2,1,0,0,0,0);
+            if(!preview && e.glow>1.0f && i%3==0)
+                level.sendParticles(new DustParticleOptions(color,Math.min(4.0f,e.glow+0.7f)),e.x+x3,e.y+y3,e.z+z2,1,0,0,0,0);
         }
     }
-
-    private static int toRgb(float red, float green, float blue) {
-        int r = Math.round(red * 255.0f);
-        int g = Math.round(green * 255.0f);
-        int b = Math.round(blue * 255.0f);
-        return (r << 16) | (g << 8) | b;
+    private static int blendColor(float r1,float g1,float b1,float r2,float g2,float b2,float t) {
+        int r=Math.round((r1+(r2-r1)*t)*255),g=Math.round((g1+(g2-g1)*t)*255),b=Math.round((b1+(b2-b1)*t)*255);
+        return (r<<16)|(g<<8)|b;
     }
-
     private static void tickEffects(MinecraftServer server) {
-        animationTick++;
-        if (animationTick % 4 != 0) return;
-        for (ServerLevel level : server.getAllLevels()) {
-            String dimension = level.dimension().toString();
-            for (EnergyEffect effect : EFFECTS) {
-                if (!effect.dimension.equals(dimension)) continue;
-                DustParticleOptions dust = new DustParticleOptions(toRgb(effect.red, effect.green, effect.blue), 1.0f);
-                int points = effect.shape.equals("spiral") ? 48 : 40;
-                for (int i = 0; i < points; i++) {
-                    double angle = (Math.PI * 2.0 * i / points) + animationTick * 0.025;
-                    double x = effect.x + Math.cos(angle) * effect.radius;
-                    double z = effect.z + Math.sin(angle) * effect.radius;
-                    double y = effect.y;
-                    if (effect.shape.equals("spiral")) {
-                        y += ((double) i / points - 0.5) * 3.0;
-                    } else {
-                        y += Math.sin(angle * 2.0 + animationTick * 0.04) * 0.12;
-                    }
-                    level.sendParticles(dust, x, y, z, 1, 0, 0, 0, 0);
-                }
-            }
+        animationTick++;if(animationTick%4!=0)return;
+        for(ServerLevel level:server.getAllLevels()){String dim=level.dimension().toString();
+            for(EnergyEffect e:EFFECTS)if(e.dimension.equals(dim)&&!e.mode.equals("static"))renderEffect(level,e,animationTick,false);
+            else if(e.dimension.equals(dim)&&animationTick%20==0)renderEffect(level,e,animationTick,false);
         }
     }
-
     private static void loadEffects(MinecraftServer server) {
-        saveFile = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder-effects.txt");
-        EFFECTS.clear();
-        if (!Files.exists(saveFile)) return;
-        try {
-            for (String line : Files.readAllLines(saveFile, StandardCharsets.UTF_8)) {
-                String[] p = line.split("\\t");
-                if (p.length != 9) continue;
-                EFFECTS.add(new EnergyEffect(p[0], Double.parseDouble(p[1]), Double.parseDouble(p[2]),
-                    Double.parseDouble(p[3]), Float.parseFloat(p[4]), p[5],
-                    Float.parseFloat(p[6]), Float.parseFloat(p[7]), Float.parseFloat(p[8])));
-            }
-            System.out.println("[EnergyBuilder] Loaded " + EFFECTS.size() + " saved effects.");
-        } catch (Exception e) {
-            System.err.println("[EnergyBuilder] Could not load saved effects: " + e.getMessage());
-        }
+        saveFile=net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder-effects.txt");
+        EFFECTS.clear();UNDO.clear();REDO.clear();if(!Files.exists(saveFile))return;
+        try{EFFECTS.addAll(parseEffects(Files.readAllLines(saveFile,StandardCharsets.UTF_8)));
+            System.out.println("[EnergyBuilder] Loaded "+EFFECTS.size()+" saved effects.");
+        }catch(Exception e){System.err.println("[EnergyBuilder] Could not load effects: "+e.getMessage());}
     }
-
     private static void saveEffects(MinecraftServer server) {
-        if (saveFile == null) {
-            saveFile = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder-effects.txt");
-        }
-        try {
-            Files.createDirectories(saveFile.getParent());
-            List<String> lines = new ArrayList<>();
-            for (EnergyEffect e : EFFECTS) {
-                lines.add(e.dimension + "\\t" + e.x + "\\t" + e.y + "\\t" + e.z + "\\t"
-                    + e.radius + "\\t" + e.shape + "\\t" + e.red + "\\t" + e.green + "\\t" + e.blue);
-            }
-            Files.write(saveFile, lines, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            System.err.println("[EnergyBuilder] Could not save effects: " + e.getMessage());
-        }
+        if(saveFile==null)saveFile=net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder-effects.txt");
+        try{Files.createDirectories(saveFile.getParent());Files.write(saveFile,serializeEffects(),StandardCharsets.UTF_8);}
+        catch(IOException e){System.err.println("[EnergyBuilder] Could not save effects: "+e.getMessage());}
     }
 
-    private record EnergyEffect(String dimension, double x, double y, double z,
-                                float radius, String shape, float red, float green, float blue) {}
+    private static final class EnergyEffect {
+        final String dimension; double x,y,z; float radius,red,green,blue,r2, g2,b2,rotX,rotY,rotZ,speed=1,glow=1.2f,phase;
+        String shape,mode="rotate";
+        EnergyEffect(String dimension,double x,double y,double z,float radius,String shape,float red,float green,float blue){
+            this.dimension=dimension;this.x=x;this.y=y;this.z=z;this.radius=radius;this.shape=shape;
+            this.red=red;this.green=green;this.blue=blue;this.r2=red;this.g2=green;this.b2=blue;
+        }
+        EnergyEffect copy(){EnergyEffect e=new EnergyEffect(dimension,x,y,z,radius,shape,red,green,blue);
+            e.r2=r2;e.g2=g2;e.b2=b2;e.rotX=rotX;e.rotY=rotY;e.rotZ=rotZ;e.speed=speed;e.glow=glow;e.phase=phase;e.mode=mode;return e;}
+        String serialize(){return String.join("\t",dimension,Double.toString(x),Double.toString(y),Double.toString(z),
+            Float.toString(radius),shape,Float.toString(red),Float.toString(green),Float.toString(blue),
+            Float.toString(r2),Float.toString(g2),Float.toString(b2),Float.toString(rotX),Float.toString(rotY),
+            Float.toString(rotZ),mode,Float.toString(speed),Float.toString(glow),Float.toString(phase));}
+    }
 }
