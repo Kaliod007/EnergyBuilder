@@ -92,47 +92,20 @@ public final class EnergyBuilderMod implements ModInitializer {
                         float g = FloatArgument.getFloat(c, "green");
                         float b = FloatArgument.getFloat(c, "blue");
                         ServerPlayer p = c.getSource().getPlayerOrException();
+                        var center = targetBlockCenter(p);
+                        if (center == null) {
+                            c.getSource().sendFailure(Component.literal("Vise un bloc pour placer l’effet au centre."));
+                            return 0;
+                        }
                         remember();
-                        EFFECTS.add(new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY() + 0.15,
-                            p.getZ(), radius, shape, r, g, b));
+                        EFFECTS.add(new EnergyEffect(p.level().dimension().toString(), center.x, center.y,
+                            center.z, radius, shape, r, g, b));
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aCréation " + shape + " enregistrée. RGB " + rgb(r,g,b)), false);
                         return 1;
                     })))))
-                .then(Commands.literal("custom-create")
-                    .then(Commands.argument("shape", StringArgument.word())
-                    .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
-                    .then(Commands.argument("red", FloatArgument.floatArg(0,1))
-                    .then(Commands.argument("green", FloatArgument.floatArg(0,1))
-                    .then(Commands.argument("blue", FloatArgument.floatArg(0,1))
-                    .then(Commands.argument("red2", FloatArgument.floatArg(0,1))
-                    .then(Commands.argument("green2", FloatArgument.floatArg(0,1))
-                    .then(Commands.argument("blue2", FloatArgument.floatArg(0,1))
-                    .then(Commands.argument("mode", StringArgument.word())
-                    .then(Commands.argument("speed", FloatArgument.floatArg(-5,5))
-                    .then(Commands.argument("glow", FloatArgument.floatArg(0.1f,4.0f)).executes(c -> {
-                        String shape = StringArgument.getString(c, "shape").toLowerCase();
-                        String mode = StringArgument.getString(c, "mode").toLowerCase();
-                        if (!validShape(shape) || !List.of("rotate","orbit","pulse","breathe","wave","flicker","static").contains(mode)) {
-                            c.getSource().sendFailure(Component.literal("Forme ou animation inconnue."));
-                            return 0;
-                        }
-                        ServerPlayer p = c.getSource().getPlayerOrException();
-                        double px=p.getX(), py=p.getY()+0.15, pz=p.getZ();
-                        var hit=p.pick(64.0, 1.0f, false);
-                        if (hit instanceof net.minecraft.world.phys.BlockHitResult blockHit
-                                && blockHit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
-                            var location=blockHit.getLocation(); px=location.x; py=location.y; pz=location.z;
-                        }
-                        EnergyEffect e = new EnergyEffect(p.level().dimension().toString(), px, py, pz,
-                            FloatArgument.getFloat(c,"radius"), shape,
-                            FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
-                        e.r2=FloatArgument.getFloat(c,"red2"); e.g2=FloatArgument.getFloat(c,"green2"); e.b2=FloatArgument.getFloat(c,"blue2");
-                        e.mode=mode; e.speed=FloatArgument.getFloat(c,"speed"); e.glow=FloatArgument.getFloat(c,"glow");
-                        remember(); EFFECTS.add(e); saveEffects(c.getSource().getServer());
-                        c.getSource().sendSuccess(() -> Component.literal("§aEffet personnalisé placé : " + shape + " / " + mode), false);
-                        return 1;
-                    })))))))))))))
+                .then(customCreateCommand("custom-create", false))
+                .then(customCreateCommand("custom-create-centered", true))
                 .then(Commands.literal("custom-preview")
                     .then(Commands.argument("shape", StringArgument.word())
                     .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
@@ -152,12 +125,12 @@ public final class EnergyBuilderMod implements ModInitializer {
                             return 0;
                         }
                         ServerPlayer p = c.getSource().getPlayerOrException();
-                        double px=p.getX(), py=p.getY()+0.15, pz=p.getZ();
-                        var hit=p.pick(64.0, 1.0f, false);
-                        if (hit instanceof net.minecraft.world.phys.BlockHitResult blockHit
-                                && blockHit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
-                            var location=blockHit.getLocation(); px=location.x; py=location.y; pz=location.z;
+                        var center = targetBlockCenter(p);
+                        if (center == null) {
+                            c.getSource().sendFailure(Component.literal("Vise un bloc pour placer l’effet au centre."));
+                            return 0;
                         }
+                        double px = center.x, py = center.y, pz = center.z;
                         EnergyEffect e = new EnergyEffect(p.level().dimension().toString(), px, py, pz,
                             FloatArgument.getFloat(c,"radius"), shape,
                             FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
@@ -177,8 +150,13 @@ public final class EnergyBuilderMod implements ModInitializer {
                             return 0;
                         }
                         ServerPlayer p = c.getSource().getPlayerOrException();
-                        EnergyEffect sample = new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY()+0.15,
-                            p.getZ(), FloatArgument.getFloat(c,"radius"), shape,
+                        var center = targetBlockCenter(p);
+                        if (center == null) {
+                            c.getSource().sendFailure(Component.literal("Vise un bloc pour afficher l’aperçu au centre."));
+                            return 0;
+                        }
+                        EnergyEffect sample = new EnergyEffect(p.level().dimension().toString(), center.x, center.y,
+                            center.z, FloatArgument.getFloat(c,"radius"), shape,
                             FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
                         renderEffect((ServerLevel)p.level(), sample, animationTick, true);
                         c.getSource().sendSuccess(() -> Component.literal("§bAperçu affiché. Pour l'enregistrer : /energybuilder create ..."), false);
@@ -188,6 +166,10 @@ public final class EnergyBuilderMod implements ModInitializer {
                     .then(Commands.argument("name", StringArgument.word()).executes(c -> {
                         String name = StringArgument.getString(c, "name").toLowerCase();
                         ServerPlayer p = c.getSource().getPlayerOrException();
+                        if (targetBlockCenter(p) == null) {
+                            c.getSource().sendFailure(Component.literal("Vise un bloc pour placer le modèle au centre."));
+                            return 0;
+                        }
                         remember();
                         switch (name) {
                             case "portal" -> {
@@ -530,9 +512,63 @@ public final class EnergyBuilderMod implements ModInitializer {
         }
     }
 
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack> customCreateCommand(String name, boolean centered) {
+        return Commands.literal(name)
+            .then(Commands.argument("shape", StringArgument.word())
+            .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
+            .then(Commands.argument("red", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("green", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("blue", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("red2", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("green2", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("blue2", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("mode", StringArgument.word())
+            .then(Commands.argument("speed", FloatArgument.floatArg(-5,5))
+            .then(Commands.argument("glow", FloatArgument.floatArg(0.1f,4.0f))
+                .executes(c -> createCustomEffect(c, centered))))))))))));
+    }
+
+    private static int createCustomEffect(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c, boolean centered) {
+        String shape = StringArgument.getString(c, "shape").toLowerCase();
+        String mode = StringArgument.getString(c, "mode").toLowerCase();
+        if (!validShape(shape) || !List.of("rotate","orbit","pulse","breathe","wave","flicker","static").contains(mode)) {
+            c.getSource().sendFailure(Component.literal("Forme ou animation inconnue."));
+            return 0;
+        }
+        ServerPlayer player = c.getSource().getPlayerOrException();
+        var hit = player.pick(64.0, 1.0f, false);
+        if (!(hit instanceof net.minecraft.world.phys.BlockHitResult blockHit)
+                || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+            c.getSource().sendFailure(Component.literal("Vise un bloc pour placer l’effet."));
+            return 0;
+        }
+        var target = centered
+            ? new net.minecraft.world.phys.Vec3(blockHit.getBlockPos().getX() + 0.5, blockHit.getBlockPos().getY() + 0.5, blockHit.getBlockPos().getZ() + 0.5)
+            : blockHit.getLocation();
+        EnergyEffect effect = new EnergyEffect(player.level().dimension().toString(), target.x, target.y, target.z,
+            FloatArgument.getFloat(c,"radius"), shape,
+            FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
+        effect.r2=FloatArgument.getFloat(c,"red2"); effect.g2=FloatArgument.getFloat(c,"green2"); effect.b2=FloatArgument.getFloat(c,"blue2");
+        effect.mode=mode; effect.speed=FloatArgument.getFloat(c,"speed"); effect.glow=FloatArgument.getFloat(c,"glow");
+        remember(); EFFECTS.add(effect); saveEffects(c.getSource().getServer());
+        String placement = centered ? "centré dans le bloc" : "placé au point visé";
+        c.getSource().sendSuccess(() -> Component.literal("§aEffet " + shape + " " + placement + " : " + String.format(java.util.Locale.ROOT, "%.1f, %.1f, %.1f", target.x, target.y, target.z)), false);
+        return 1;
+    }
+
     private static void addPreset(ServerPlayer p,String shape,float radius,float r,float g,float b,float r2,float g2,float b2,String mode,float speed) {
-        EnergyEffect e=new EnergyEffect(p.level().dimension().toString(),p.getX(),p.getY()+0.15,p.getZ(),radius,shape,r,g,b);
+        var center = targetBlockCenter(p);
+        if (center == null) return;
+        EnergyEffect e=new EnergyEffect(p.level().dimension().toString(),center.x,center.y,center.z,radius,shape,r,g,b);
         e.r2=r2;e.g2=g2;e.b2=b2;e.mode=mode;e.speed=speed;EFFECTS.add(e);
+    }
+
+    private static net.minecraft.world.phys.Vec3 targetBlockCenter(ServerPlayer player) {
+        var hit = player.pick(64.0, 1.0f, false);
+        if (!(hit instanceof net.minecraft.world.phys.BlockHitResult blockHit)
+                || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return null;
+        var pos = blockHit.getBlockPos();
+        return new net.minecraft.world.phys.Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
     }
     private static void remember() {
         UNDO.push(copyEffects()); while(UNDO.size()>30) UNDO.removeLast(); REDO.clear();
