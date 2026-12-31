@@ -254,7 +254,7 @@ public final class EnergyBuilderMod implements ModInitializer {
     private static com.mojang.brigadier.builder.RequiredArgumentBuilder<net.minecraft.commands.CommandSourceStack, Float> rgbArguments() {
         return Commands.argument("red", FloatArgumentType.floatArg(0,1))
             .then(Commands.argument("green", FloatArgumentType.floatArg(0,1))
-            .then(Commands.argument("blue", FloatArgumentType.floatArg(0,1)));
+            .then(Commands.argument("blue", FloatArgumentType.floatArg(0,1))));
     }
 
     private static String helpText() {
