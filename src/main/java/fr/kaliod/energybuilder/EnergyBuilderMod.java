@@ -695,8 +695,13 @@ public final class EnergyBuilderMod implements ModInitializer {
             if (!effect.displayIds.isEmpty()) removePresetDisplays(server, effect);
         animationTick++;if(animationTick%4!=0)return;
         for(ServerLevel level:server.getAllLevels()){String dim=level.dimension().toString();
-            for(EnergyEffect e:EFFECTS)if(e.dimension.equals(dim)&&!e.mode.equals("static"))renderEffect(level,e,animationTick,false);
-            else if(e.dimension.equals(dim)&&animationTick%20==0)renderEffect(level,e,animationTick,false);
+            for(EnergyEffect e:EFFECTS) {
+                if (!e.dimension.equals(dim)) continue;
+                // Particle sprites linger on clients. Brief emission bursts with longer gaps make flicker read as a real blink.
+                if (e.mode.equals("flicker") && animationTick % 32 >= 12) continue;
+                if (!e.mode.equals("static")) renderEffect(level,e,animationTick,false);
+                else if(animationTick%20==0) renderEffect(level,e,animationTick,false);
+            }
         }
     }
     private static void loadEffects(MinecraftServer server) {
