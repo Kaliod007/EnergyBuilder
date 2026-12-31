@@ -83,6 +83,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 int tx = left + i * (tabW + gap);
                 addHitbox(tx, 62, tabW, 34, () -> { activeTab = selectedTab; refresh(); });
             }
+            int previewHitX = left + 8, previewHitY = top + 8;
+            addHitbox(previewHitX, previewHitY, previewWidth() - 16, bottom - top - 16, () -> {});
 
             int right = controlsLeft(), controlW = controlsWidth() - 8;
             int panelY = top + 8, panelH = bottom - top - 16;
@@ -159,34 +161,34 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                     previewYaw = -0.62;
                     previewPitch = 0.08;
                     previewZoom = 1.0;
-                } else {
-                    draggingPreview = true;
-                    lastDragX = event.x();
-                    lastDragY = event.y();
                 }
-                return true;
+                draggingPreview = true;
+                lastDragX = event.x();
+                lastDragY = event.y();
+                // Let the invisible preview widget take focus so Screen routes drag events to it.
+                return super.mouseClicked(event, doubleClick);
             }
             return super.mouseClicked(event, doubleClick);
         }
 
         @Override
         public boolean mouseReleased(MouseButtonEvent event) {
+            boolean handled = super.mouseReleased(event);
             if (draggingPreview && event.button() == 0) {
                 draggingPreview = false;
                 return true;
             }
-            return super.mouseReleased(event);
+            return handled;
         }
 
         @Override
-        public void mouseMoved(double mouseX, double mouseY) {
+        public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
             if (draggingPreview) {
-                previewYaw += (mouseX - lastDragX) * 0.012;
-                previewPitch = Math.max(-1.15, Math.min(1.15, previewPitch + (mouseY - lastDragY) * 0.012));
-                lastDragX = mouseX;
-                lastDragY = mouseY;
+                previewYaw += deltaX * 0.012;
+                previewPitch = Math.max(-1.15, Math.min(1.15, previewPitch + deltaY * 0.012));
+                return true;
             }
-            super.mouseMoved(mouseX, mouseY);
+            return super.mouseDragged(event, deltaX, deltaY);
         }
 
         @Override
