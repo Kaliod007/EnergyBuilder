@@ -541,7 +541,11 @@ public final class EnergyBuilderMod implements ModInitializer {
             c.getSource().sendFailure(Component.literal("Forme ou animation inconnue."));
             return 0;
         }
-        ServerPlayer player = c.getSource().getPlayerOrException();
+        ServerPlayer player = c.getSource().getPlayer();
+        if (player == null) {
+            c.getSource().sendFailure(Component.literal("Cette commande doit être exécutée par un joueur."));
+            return 0;
+        }
         var hit = player.pick(64.0, 1.0f, false);
         if (!(hit instanceof net.minecraft.world.phys.BlockHitResult blockHit)
                 || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
