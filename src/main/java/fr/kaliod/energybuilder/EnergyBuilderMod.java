@@ -196,7 +196,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aAnimation : " + mode + " / vitesse " + e.speed), false);
                         return 1;
-                    }))))))
+                    })))))
                 .then(Commands.literal("list").executes(c -> {
                     if (EFFECTS.isEmpty()) {
                         c.getSource().sendSuccess(() -> Component.literal("§7Aucune création enregistrée."), false);
