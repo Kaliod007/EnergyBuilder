@@ -19,8 +19,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.resources.ResourceLocation;
-import org.joml.Vector3f;
 
 public final class EnergyBuilderMod implements ModInitializer {
     private static final String WAND_NAME = "Energy Builder - Wand";
@@ -88,11 +86,11 @@ public final class EnergyBuilderMod implements ModInitializer {
                         float green = FloatArgumentType.getFloat(context, "green");
                         float blue = FloatArgumentType.getFloat(context, "blue");
                         EFFECTS.add(new EnergyEffect(
-                            player.level().dimension().location().toString(),
+                            player.level().dimension().toString(),
                             player.getX(), player.getY() + 0.15, player.getZ(),
                             radius, shape, red, green, blue
                         ));
-                        saveEffects(player.getServer());
+                        saveEffects(context.getSource().getServer());
                         context.getSource().sendSuccess(() -> Component.literal(
                             "§aCréation " + shape + " ajoutée ! RGB : "
                             + Math.round(red * 255) + ", " + Math.round(green * 255) + ", " + Math.round(blue * 255)
@@ -126,7 +124,7 @@ public final class EnergyBuilderMod implements ModInitializer {
 
     private static void createPulse(ServerPlayer player) {
         ServerLevel level = player.level();
-        var dust = new DustParticleOptions(new Vector3f(0.15f, 0.75f, 1.0f), 1.2f);
+        var dust = new DustParticleOptions(0x26BFFF, 1.2f);
         for (int i = 0; i < 48; i++) {
             double angle = (Math.PI * 2.0 * i) / 48;
             level.sendParticles(dust, player.getX() + Math.cos(angle) * 1.5,
@@ -134,15 +132,21 @@ public final class EnergyBuilderMod implements ModInitializer {
         }
     }
 
+    private static int toRgb(float red, float green, float blue) {
+        int r = Math.round(red * 255.0f);
+        int g = Math.round(green * 255.0f);
+        int b = Math.round(blue * 255.0f);
+        return (r << 16) | (g << 8) | b;
+    }
+
     private static void tickEffects(MinecraftServer server) {
         animationTick++;
         if (animationTick % 4 != 0) return;
         for (ServerLevel level : server.getAllLevels()) {
-            String dimension = level.dimension().location().toString();
+            String dimension = level.dimension().toString();
             for (EnergyEffect effect : EFFECTS) {
                 if (!effect.dimension.equals(dimension)) continue;
-                DustParticleOptions dust = new DustParticleOptions(
-                    new Vector3f(effect.red, effect.green, effect.blue), 1.0f);
+                DustParticleOptions dust = new DustParticleOptions(toRgb(effect.red, effect.green, effect.blue), 1.0f);
                 int points = effect.shape.equals("spiral") ? 48 : 40;
                 for (int i = 0; i < points; i++) {
                     double angle = (Math.PI * 2.0 * i / points) + animationTick * 0.025;
