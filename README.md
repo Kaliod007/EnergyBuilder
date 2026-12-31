@@ -5,13 +5,13 @@ Server-side Fabric mod for Minecraft **26.4.1** (Java 25).
 ## Current implementation
 
 - Admin-only commands and builder wand; right-click near a saved effect to select it.
-- Shapes: circle, spiral, sphere and helix.
+- Shapes: circle, spiral, sphere, helix, double helix, cube and star.
 - Preview effects before saving.
 - RGB gradients with two endpoint colors.
-- Animation modes: rotate, pulse, wave and static, with adjustable speed.
+- Animation modes: rotate, orbit, pulse, breathe, wave, flicker and static, with adjustable speed.
 - Visual glow intensity control (particle size/halo; not real block lighting).
 - Editing by ID or current selection: move, rotate on three axes, resize.
-- Presets: portal, core and tunnel.
+- Presets: portal, core, tunnel, reactor, crystal and star.
 - List and remove saved effects.
 - Undo/redo history for editing operations.
 - Persistent effect storage and named export/import files.
@@ -25,7 +25,7 @@ Examples:
 
 - `/energybuilder create circle 3 0.1 0.7 1`
 - `/energybuilder preview spiral 3 1 0.4 0.05`
-- `/energybuilder preset portal`
+- `/energybuilder preset portal` (also `core`, `tunnel`, `reactor`, `crystal`, `star`)
 - `/energybuilder select 0` (or right-click near an effect with the wand), then `/energybuilder selected`\n- `/energybuilder move-selected 0 1 0` / `/energybuilder rotate-selected 0 45 0` / `/energybuilder scale-selected 1.5`\n- `/energybuilder move 0 0 1 0`
 - `/energybuilder rotate 0 0 45 0`
 - `/energybuilder scale 0 1.5`
