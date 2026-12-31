@@ -14,6 +14,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -72,8 +73,9 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         }
 
         @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            double mouseX = event.x(), mouseY = event.y();
+            if (event.button() != 0) return super.mouseClicked(event, doubleClick);
             int left = panelLeft(), width = panelWidth();
             int tabY = 62, tabH = 34, tabGap = 5;
             int tabW = (width - tabGap * (TABS.length - 1)) / TABS.length;
@@ -118,7 +120,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                     x += widths[i] + gap;
                 }
             }
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.mouseClicked(event, doubleClick);
         }
 
         private void handleCreateClick(double mx, double my, int top) {
@@ -327,8 +329,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             if (shapeIndex <= 2) {
                 line(g, cx, cy - radius, cx, cy + radius, glow1, 9);
                 line(g, cx, cy - radius, cx, cy + radius, c1, 3);
-                drawEllipse(g, cx, cy - radius, radius * 0.64, 10, c2, 54, t);
-                drawEllipse(g, cx, cy + radius, radius * 0.64, 10, c1, 54, -t);
+                drawEllipse(g, cx, cy - radius, (int)(radius * 0.64), 10, c2, 54, t);
+                drawEllipse(g, cx, cy + radius, (int)(radius * 0.64), 10, c1, 54, -t);
             } else if (shapeIndex == 5) {
                 drawEllipse(g, cx, cy, radius, radius / 2, c1, 72, t);
                 drawEllipse(g, cx, cy, radius / 2, radius, c2, 72, -t);
