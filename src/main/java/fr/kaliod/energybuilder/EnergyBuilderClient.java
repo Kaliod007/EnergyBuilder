@@ -124,7 +124,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             Runnable[] actions = {
                 () -> sendSimpleCommand("undo"),
                 () -> sendSimpleCommand("redo"),
-                () -> sendEffectCommand(true),
+                this::previewInMenu,
                 () -> sendEffectCommand(false),
                 this::saveCustomPreset,
                 () -> { if (this.minecraft != null) this.minecraft.gui.setScreen(null); }
@@ -211,6 +211,12 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             else if (my >= top + 209 && my < top + 248) sendSimpleCommand("redo");
             else if (my >= top + 252 && my < top + 291) sendSimpleCommand("remove-selected");
             else statusMessage = "Sélectionne d’abord une création avec la baguette Energy Builder.";
+        }
+
+        private void previewInMenu() {
+            activeTab = 0;
+            statusMessage = "Aperçu affiché dans le panneau de gauche. Aucun effet n’a été placé.";
+            refresh();
         }
 
         private void sendSimpleCommand(String command) {
