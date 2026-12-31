@@ -128,23 +128,27 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 if (profileIndex == 9) loadCustomPreset(); else applyProfile(profileIndex);
                 return;
             }
-            int settingsTop = top + 72;
-            int row = (int)((my - (settingsTop + 29)) / 28);
+            int settingsTop = top + 88;
             int col = mx < x + w / 2.0 ? 0 : 1;
-            if (my >= settingsTop && my < settingsTop + 121) {
-                if (my < settingsTop + 28) {
+            if (my >= settingsTop && my < settingsTop + 28) {
+                if (col == 1) gradient = !gradient;
+                return;
+            }
+            if (my >= settingsTop + 28 && my < settingsTop + 116) {
+                int row = (int)((my - (settingsTop + 30)) / 28);
+                if (row == 0) {
                     if (col == 0) shapeIndex = (shapeIndex + 1) % SHAPES.size();
                     else sizeIndex = (sizeIndex + 1) % SIZES.length;
-                } else if (my < settingsTop + 56) {
+                } else if (row == 1) {
                     if (col == 0) colorIndex = (colorIndex + 1) % COLORS.length;
                     else {
                         color2Index = (color2Index + 1) % COLORS.length;
                         red2 = COLORS[color2Index][0]; green2 = COLORS[color2Index][1]; blue2 = COLORS[color2Index][2];
                     }
-                } else if (my < settingsTop + 84) {
+                } else {
                     if (col == 0) modeIndex = (modeIndex + 1) % MODES.size();
                     else glowStep = glowStep >= 35 ? 5 : glowStep + 5;
-                } else gradient = !gradient;
+                }
                 return;
             }
             int advancedTop = top + 200;
