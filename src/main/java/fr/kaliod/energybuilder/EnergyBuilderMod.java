@@ -51,8 +51,7 @@ public final class EnergyBuilderMod implements ModInitializer {
     private void registerCommands() {
         CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
             dispatcher.register(Commands.literal("energybuilder")
-                .requires(source -> source.getEntity() instanceof ServerPlayer player
-                    && source.getServer().getPlayerList().isOp(player.nameAndId()))
+                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
                 .then(Commands.literal("help").executes(c -> {
                     c.getSource().sendSuccess(() -> Component.literal(helpText()), false);
                     return 1;
