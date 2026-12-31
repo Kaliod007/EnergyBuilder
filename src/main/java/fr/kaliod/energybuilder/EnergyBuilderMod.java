@@ -441,7 +441,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             +"§7RGB entre 0 et 1. Les exports sont dans config/energybuilder/exports.";
     }
 
-    private static boolean validShape(String s) { return List.of("circle","spiral","sphere","helix","double_helix","cube","star").contains(s); }
+    private static boolean validShape(String s) { return List.of("column","holo_column","energy_column","circle","spiral","sphere","helix","double_helix","cube","star").contains(s); }
     private static String rgb(float r,float g,float b) { return Math.round(r*255)+"/"+Math.round(g*255)+"/"+Math.round(b*255); }
     private static String safeName(String name) { return name.replaceAll("[^a-zA-Z0-9_-]","_"); }
     private static Path exportDir() { return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder").resolve("exports"); }
@@ -519,6 +519,10 @@ public final class EnergyBuilderMod implements ModInitializer {
     }
 
     private static void renderEffect(ServerLevel level,EnergyEffect e,long tick,boolean preview) {
+        if (e.shape.equals("column") || e.shape.equals("holo_column") || e.shape.equals("energy_column")) {
+            renderColumn(level, e, tick, preview);
+            return;
+        }
         int points=e.shape.equals("sphere")?120:(e.shape.equals("star")?80:(e.shape.equals("cube")?48:(e.shape.equals("double_helix")?72:(e.shape.equals("spiral")||e.shape.equals("helix")?80:64))));
         double time=tick*0.025*e.speed;
         double pulse=(e.mode.equals("pulse")||e.mode.equals("breathe"))?1.0+(e.mode.equals("breathe")?0.2:0.12)*Math.sin(tick*0.08*e.speed):1.0;
@@ -551,6 +555,67 @@ public final class EnergyBuilderMod implements ModInitializer {
                 level.sendParticles(new DustParticleOptions(color,Math.min(4.0f,e.glow+0.7f)),e.x+x3,e.y+y3,e.z+z2,1,0,0,0,0);
         }
     }
+    private static void renderColumn(ServerLevel level, EnergyEffect e, long tick, boolean preview) {
+        int segments = e.shape.equals("holo_column") ? 64 : 48;
+        double time = tick * 0.025 * e.speed;
+        double height = Math.max(3.0, e.radius * 2.8);
+        double width = Math.max(0.08, e.radius * 0.16);
+        double pulse = (e.mode.equals("pulse") || e.mode.equals("breathe"))
+            ? 1.0 + 0.12 * Math.sin(tick * 0.08 * e.speed) : 1.0;
+
+        for (int i = 0; i < segments; i++) {
+            double t = (double) i / (segments - 1);
+            double y = e.y + (t - 0.5) * height;
+            if (e.mode.equals("wave")) y += Math.sin(tick * 0.05 * e.speed + t * Math.PI * 4) * 0.08;
+            if (e.mode.equals("flicker") && Math.sin(tick * 0.31 + i * 12.9898) < -0.25) continue;
+            int color = blendColor(e.red, e.green, e.blue, e.r2, e.g2, e.b2, (float) t);
+            float coreSize = preview ? 1.5f : Math.min(4.0f, e.glow + 1.15f);
+            float edgeSize = preview ? 0.8f : Math.max(0.35f, e.glow * 0.55f);
+
+            if (e.shape.equals("column")) {
+                emitDust(level, color, coreSize, e.x, y, e.z);
+                for (int side = 0; side < 4; side++) {
+                    double angle = side * Math.PI / 2 + time * (e.mode.equals("rotate") ? 0.12 : 0.0);
+                    emitDust(level, color, edgeSize, e.x + Math.cos(angle) * width * pulse, y,
+                        e.z + Math.sin(angle) * width * pulse);
+                }
+            } else if (e.shape.equals("holo_column")) {
+                double orbit = e.mode.equals("rotate") || e.mode.equals("orbit") ? time * 0.35 : 0;
+                for (int corner = 0; corner < 4; corner++) {
+                    double angle = Math.PI / 4 + corner * Math.PI / 2 + orbit;
+                    emitDust(level, color, edgeSize, e.x + Math.cos(angle) * e.radius * 0.48,
+                        y, e.z + Math.sin(angle) * e.radius * 0.48);
+                }
+                if (i % 3 == 0) emitDust(level, color, coreSize * 0.72f, e.x, y, e.z);
+            } else {
+                emitDust(level, color, coreSize, e.x, y, e.z);
+                double spin = e.mode.equals("rotate") || e.mode.equals("orbit") ? time : 0;
+                for (int strand = 0; strand < 2; strand++) {
+                    double angle = t * Math.PI * 8 + strand * Math.PI + spin;
+                    double radius = width * 2.6 * pulse;
+                    emitDust(level, color, edgeSize, e.x + Math.cos(angle) * radius, y,
+                        e.z + Math.sin(angle) * radius);
+                }
+            }
+        }
+
+        int ringPoints = 16;
+        double ringRadius = e.shape.equals("holo_column") ? e.radius * 0.48 : width * 1.2;
+        for (int end = -1; end <= 1; end += 2) {
+            double y = e.y + end * height * 0.5;
+            for (int i = 0; i < ringPoints; i++) {
+                double angle = (Math.PI * 2 * i / ringPoints) + time * (e.mode.equals("rotate") ? 0.15 : 0.0);
+                int color = blendColor(e.red, e.green, e.blue, e.r2, e.g2, e.b2, end < 0 ? 0.0f : 1.0f);
+                emitDust(level, color, preview ? 0.9f : Math.max(0.4f, e.glow * 0.65f),
+                    e.x + Math.cos(angle) * ringRadius, y, e.z + Math.sin(angle) * ringRadius);
+            }
+        }
+    }
+
+    private static void emitDust(ServerLevel level, int color, float size, double x, double y, double z) {
+        level.sendParticles(new DustParticleOptions(color, size), x, y, z, 1, 0, 0, 0, 0);
+    }
+
     private static int blendColor(float r1,float g1,float b1,float r2,float g2,float b2,float t) {
         int r=Math.round((r1+(r2-r1)*t)*255),g=Math.round((g1+(g2-g1)*t)*255),b=Math.round((b1+(b2-b1)*t)*255);
         return (r<<16)|(g<<8)|b;
