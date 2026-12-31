@@ -186,7 +186,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             }
             float[] a = COLORS[colorIndex];
             String command = String.format(java.util.Locale.ROOT,
-                "energybuilder %s %s %.2f %.2f %.2f %.2f %.2f %.2f %s %.1f %.1f",
+                "energybuilder %s %s %.2f %.2f %.2f %.2f %.2f %.2f %.2f %s %.1f %.1f",
                 preview ? "custom-preview" : "custom-create", SHAPES.get(shapeIndex), SIZES[sizeIndex],
                 a[0], a[1], a[2], red2, green2, blue2, MODES.get(modeIndex), speedStep / 10.0, glowStep / 10.0);
             this.minecraft.getConnection().sendCommand(command);
