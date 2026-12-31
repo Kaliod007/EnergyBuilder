@@ -22,14 +22,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
-import com.mojang.math.Transformation;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 import net.minecraft.world.entity.Display;
-import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -191,8 +184,6 @@ public final class EnergyBuilderMod implements ModInitializer {
                         String name = StringArgument.getString(c, "name").toLowerCase();
                         ServerPlayer p = c.getSource().getPlayerOrException();
                         remember();
-                        int firstPresetEffect = EFFECTS.size();
-                        String displayTag = "energybuilder_" + UUID.randomUUID().toString().replace("-", "");
                         switch (name) {
                             case "portal" -> {
                                 addPreset(p, "circle", 3.2f, 0.55f, 0.12f, 1.0f, 0.15f, 0.55f, 1.0f, "wave", 0.8f);
@@ -217,15 +208,8 @@ public final class EnergyBuilderMod implements ModInitializer {
                                 return 0;
                             }
                         }
-                        for (int i = firstPresetEffect; i < EFFECTS.size(); i++) {
-                            EFFECTS.get(i).displayTag = displayTag;
-                            EFFECTS.get(i).displayPreset = name;
-                        }
-                        List<String> displayIds = spawnPresetDisplays((ServerLevel)p.level(), name, displayTag, p.getX(), p.getY() + 0.15, p.getZ());
-                        for (int i = firstPresetEffect; i < EFFECTS.size(); i++)
-                            EFFECTS.get(i).displayIds = String.join(",", displayIds);
                         saveEffects(c.getSource().getServer());
-                        c.getSource().sendSuccess(() -> Component.literal("§aModèle " + name + " ajouté avec sa structure display."), false);
+                        c.getSource().sendSuccess(() -> Component.literal("§aModèle " + name + " ajouté avec ses particules."), false);
                         return 1;
                     })))
                 .then(Commands.literal("move")
@@ -400,7 +384,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                     remember();
                     removeEffectAt(c.getSource().getServer(), id);
                     saveEffects(c.getSource().getServer());
-                    c.getSource().sendSuccess(() -> Component.literal("§cEffet et displays associés supprimés."), false);
+                    c.getSource().sendSuccess(() -> Component.literal("§cEffet supprimé."), false);
                     return 1;
                 }))
                 .then(Commands.literal("undo").executes(c -> {
@@ -431,7 +415,6 @@ public final class EnergyBuilderMod implements ModInitializer {
                     try { List<EnergyEffect> imported=parseEffects(Files.readAllLines(file,StandardCharsets.UTF_8));
                         if(imported.isEmpty()){c.getSource().sendFailure(Component.literal("Fichier vide ou invalide."));return 0;}
                         remember(); EFFECTS.addAll(imported);
-                        spawnStoredPresetDisplays(c.getSource().getServer(), imported);
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§a"+imported.size()+" création(s) importée(s)."),false); return imported.size();
                     } catch(Exception ex){c.getSource().sendFailure(Component.literal("Échec import : "+ex.getMessage()));return 0;}
@@ -507,84 +490,6 @@ public final class EnergyBuilderMod implements ModInitializer {
         if(id<0 || id>=EFFECTS.size()){source.sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return null;}
         return EFFECTS.get(id);
     }
-    private static List<String> spawnPresetDisplays(ServerLevel level, String preset, String tag, double x, double y, double z) {
-        List<String> displayIds = new ArrayList<>();
-        switch (preset) {
-            case "portal" -> {
-                for (int i = 0; i < 16; i++) {
-                    double a = Math.PI * 2 * i / 16;
-                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.AMETHYST_BLOCK : Blocks.SEA_LANTERN,
-                        x + Math.cos(a) * 2.7, y, z + Math.sin(a) * 2.7, displayIds);
-                }
-            }
-            case "core" -> {
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 0.1, z, displayIds);
-                for (int i = 0; i < 8; i++) {
-                    double a = Math.PI * 2 * i / 8;
-                    addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x + Math.cos(a) * 1.4, y, z + Math.sin(a) * 1.4, displayIds);
-                }
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 1.4, z, displayIds);
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y - 1.2, z, displayIds);
-            }
-            case "tunnel" -> {
-                // A fixed two-strand helix mirrors the particle tunnel without moving the display entities.
-                for (int strand = 0; strand < 2; strand++) {
-                    for (int i = 0; i < 16; i++) {
-                        double t = (double)i / 15.0;
-                        double angle = t * Math.PI * 4.0 + strand * Math.PI;
-                        addPresetDisplay(level, tag, (i + strand) % 3 == 0 ? Blocks.SEA_LANTERN : Blocks.AMETHYST_BLOCK,
-                            x + Math.cos(angle) * 1.65, y + (t - 0.5) * 4.0, z + Math.sin(angle) * 1.65, displayIds);
-                    }
-                }
-            }
-            case "reactor" -> {
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y, z, displayIds);
-                for (int i = 0; i < 8; i++) {
-                    double a = Math.PI * 2 * i / 8;
-                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.GOLD_BLOCK : Blocks.AMETHYST_BLOCK,
-                        x + Math.cos(a) * 2.0, y, z + Math.sin(a) * 2.0, displayIds);
-                }
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 1.5, z, displayIds);
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y - 1.5, z, displayIds);
-            }
-            case "crystal" -> {
-                addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x, y + 1.0, z, displayIds);
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y, z, displayIds);
-                addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x, y - 1.0, z, displayIds);
-                for (int i = 0; i < 4; i++) {
-                    double a = Math.PI / 4 + i * Math.PI / 2;
-                    addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK,
-                        x + Math.cos(a) * 1.5, y, z + Math.sin(a) * 1.5, displayIds);
-                }
-            }
-            case "star" -> {
-                for (int i = 0; i < 10; i++) {
-                    double angle = -Math.PI / 2 + i * Math.PI / 5;
-                    double radius = i % 2 == 0 ? 2.4 : 1.1;
-                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.SEA_LANTERN : Blocks.GOLD_BLOCK,
-                        x + Math.cos(angle) * radius, y + 0.1, z + Math.sin(angle) * radius, displayIds);
-                }
-                addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x, y + 0.2, z, displayIds);
-            }
-            default -> { }
-        }
-        return displayIds;
-    }
-
-    private static void addPresetDisplay(ServerLevel level, String tag, net.minecraft.world.level.block.Block block,
-                                         double x, double y, double z, List<String> displayIds) {
-        Display.BlockDisplay display = EntityTypes.BLOCK_DISPLAY.create(level, EntitySpawnReason.COMMAND);
-        if (display == null) return;
-        display.setBlockState(block.defaultBlockState());
-        display.setPos(x, y, z);
-        float scale = block == Blocks.SEA_LANTERN ? 0.48f : 0.34f;
-        display.setTransformation(new Transformation(
-            new Vector3f(-scale * 0.5f, -scale * 0.5f, -scale * 0.5f),
-            new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()));
-        level.addFreshEntity(display);
-        displayIds.add(display.getUUID().toString());
-    }
-
     private static void removePresetDisplays(MinecraftServer server, EnergyEffect effect) {
         if (effect.displayIds.isEmpty()) return;
         for (ServerLevel level : server.getAllLevels()) {
@@ -598,26 +503,12 @@ public final class EnergyBuilderMod implements ModInitializer {
         }
     }
 
-    private static void spawnStoredPresetDisplays(MinecraftServer server, List<EnergyEffect> effects) {
-        java.util.Set<String> spawned = new java.util.HashSet<>();
-        for (EnergyEffect effect : effects) {
-            if (effect.displayTag.isEmpty() || !spawned.add(effect.displayTag)) continue;
-            for (ServerLevel level : server.getAllLevels()) {
-                if (effect.dimension.equals(level.dimension().toString())) {
-                    List<String> ids = spawnPresetDisplays(level, effect.displayPreset, effect.displayTag, effect.x, effect.y, effect.z);
-                    for (EnergyEffect member : effects)
-                        if (member.displayTag.equals(effect.displayTag)) member.displayIds = String.join(",", ids);
-                    break;
-                }
-            }
-        }
-    }
-
     private static void syncPresetDisplays(MinecraftServer server, List<EnergyEffect> before, List<EnergyEffect> after) {
         java.util.Set<String> removed = new java.util.HashSet<>();
         for (EnergyEffect effect : before)
             if (!effect.displayTag.isEmpty() && removed.add(effect.displayTag)) removePresetDisplays(server, effect);
-        spawnStoredPresetDisplays(server, after);
+        for (EnergyEffect effect : after)
+            if (!effect.displayIds.isEmpty()) removePresetDisplays(server, effect);
     }
 
     private static void removeEffectAt(MinecraftServer server, int id) {
@@ -799,6 +690,9 @@ public final class EnergyBuilderMod implements ModInitializer {
         return (r<<16)|(g<<8)|b;
     }
     private static void tickEffects(MinecraftServer server) {
+        // Remove legacy display entities from earlier builds as their chunks are loaded.
+        for (EnergyEffect effect : EFFECTS)
+            if (!effect.displayIds.isEmpty()) removePresetDisplays(server, effect);
         animationTick++;if(animationTick%4!=0)return;
         for(ServerLevel level:server.getAllLevels()){String dim=level.dimension().toString();
             for(EnergyEffect e:EFFECTS)if(e.dimension.equals(dim)&&!e.mode.equals("static"))renderEffect(level,e,animationTick,false);
