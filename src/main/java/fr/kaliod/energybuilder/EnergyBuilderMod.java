@@ -165,7 +165,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aTaille mise à jour. Rayon : " + e.radius), false);
                         return 1;
-                    })))))
+                    }))))
                 .then(Commands.literal("gradient")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
                     .then(rgbArguments(c -> {
@@ -178,7 +178,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aDeuxième couleur du dégradé : " + rgb(e.r2,e.g2,e.b2)), false);
                         return 1;
-                    })))))
+                    }))))
                 .then(Commands.literal("animate")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
                     .then(Commands.argument("mode", StringArgumentType.word())
