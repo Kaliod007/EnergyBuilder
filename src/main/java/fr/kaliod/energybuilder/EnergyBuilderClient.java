@@ -6,8 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import org.lwjgl.glfw.GLFW;
-
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -20,19 +18,19 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public final class EnergyBuilderClient implements ClientModInitializer {
     private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(
-        ResourceLocation.fromNamespaceAndPath("energybuilder", "builder"));
+        Identifier.fromNamespaceAndPath("energybuilder", "builder"));
     private static final KeyMapping OPEN = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-        "key.energybuilder.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, CATEGORY));
+        "key.energybuilder.open", InputConstants.Type.KEYBOARD, InputConstants.KEY_G, CATEGORY));
 
     @Override
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (OPEN.consumeClick()) {
-                if (client.player != null) client.setScreen(new BuilderScreen());
+                if (client.player != null) client.gui.setScreen(new BuilderScreen());
             }
         });
     }
@@ -101,7 +99,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             addButton("Charger mon preset", left, top + 132, w, () -> { profileIndex=9; loadCustomPreset(); refresh(); });
             addButton("Aperçu", left, top + 164, w, () -> sendEffectCommand(true));
             addButton("Placer l’effet", right, top + 164, w, () -> sendEffectCommand(false));
-            addButton("Fermer", left, top + 192, w * 2 + gap, () -> this.minecraft.setScreen(null));
+            addButton("Fermer", left, top + 192, w * 2 + gap, () -> this.minecraft.gui.setScreen(null));
         }
 
         private void addButton(String label, int x, int y, int width, Runnable action) {
@@ -138,7 +136,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 preview ? "custom-preview" : "custom-create", SHAPES.get(shapeIndex), SIZES[sizeIndex],
                 a[0], a[1], a[2], red2, green2, blue2, MODES.get(modeIndex), speedStep / 10.0, glowStep / 10.0);
             this.minecraft.getConnection().sendCommand(command);
-            this.minecraft.setScreen(null);
+            this.minecraft.gui.setScreen(null);
         }
 
         private Path presetFile() {
@@ -157,10 +155,10 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 profileIndex = 9;
                 refresh();
                 if (this.minecraft != null && this.minecraft.player != null)
-                    this.minecraft.player.displayClientMessage(Component.literal("Preset personnalisé sauvegardé."), true);
+                    this.minecraft.gui.hud.setOverlayMessage(Component.literal("Preset personnalisé sauvegardé."), true);
             } catch (IOException ex) {
                 if (this.minecraft != null && this.minecraft.player != null)
-                    this.minecraft.player.displayClientMessage(Component.literal("Impossible de sauvegarder le preset."), true);
+                    this.minecraft.gui.hud.setOverlayMessage(Component.literal("Impossible de sauvegarder le preset."), true);
             }
         }
 
