@@ -126,7 +126,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         remember(); EFFECTS.add(e); saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aEffet personnalisé placé : " + shape + " / " + mode), false);
                         return 1;
-                    }))))))))))))
+                    })))))))))))))
                 .then(Commands.literal("custom-preview")
                     .then(Commands.argument("shape", StringArgument.word())
                     .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
@@ -160,7 +160,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         renderEffect((ServerLevel)p.level(), e, animationTick, true);
                         c.getSource().sendSuccess(() -> Component.literal("§aEffet personnalisé placé : " + shape + " / " + mode), false);
                         return 1;
-                    }))))))))))))
+                    })))))))))))))
                 .then(Commands.literal("preview")
                     .then(Commands.argument("shape", StringArgument.word())
                     .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
