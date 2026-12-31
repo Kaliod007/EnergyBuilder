@@ -356,7 +356,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             +"§7RGB entre 0 et 1. Les exports sont dans config/energybuilder/exports.";
     }
 
-    private static boolean validShape(String s) { return List.of("circle","spiral","sphere","helix").contains(s); }
+    private static boolean validShape(String s) { return List.of("circle","spiral","sphere","helix","double_helix","cube","star").contains(s); }
     private static String rgb(float r,float g,float b) { return Math.round(r*255)+"/"+Math.round(g*255)+"/"+Math.round(b*255); }
     private static String safeName(String name) { return name.replaceAll("[^a-zA-Z0-9_-]","_"); }
     private static Path exportDir() { return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder").resolve("exports"); }
