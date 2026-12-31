@@ -13,7 +13,7 @@ public final class EnergyBuilderMod implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
             dispatcher.register(Commands.literal("energybuilder")
                 .requires(source -> source.getEntity() instanceof ServerPlayer player
-                    && source.getServer().getPlayerList().isOp(player.getGameProfile()))
+                    && source.getServer().getPlayerList().isOp(player.nameAndId()))
                 .then(Commands.literal("help").executes(context -> {
                     context.getSource().sendSuccess(() -> Component.literal(
                         "§6Energy Builder §7— commandes : §e/energybuilder pulse"
