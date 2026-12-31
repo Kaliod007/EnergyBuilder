@@ -163,7 +163,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                             FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
                         e.r2=FloatArgument.getFloat(c,"red2"); e.g2=FloatArgument.getFloat(c,"green2"); e.b2=FloatArgument.getFloat(c,"blue2");
                         e.mode=mode; e.speed=FloatArgument.getFloat(c,"speed"); e.glow=FloatArgument.getFloat(c,"glow");
-                        renderEffect((ServerLevel)p.level(), e, animationTick);
+                        renderEffect((ServerLevel)p.level(), e, animationTick, true);
                         c.getSource().sendSuccess(() -> Component.literal("§aEffet personnalisé placé : " + shape + " / " + mode), false);
                         return 1;
                     })))))))))))))
@@ -679,8 +679,8 @@ public final class EnergyBuilderMod implements ModInitializer {
         }
         if (tool == 7) {
             remember();
-            removeEffectAt(player.serverLevel().getServer(), id);
-            saveEffects(player.serverLevel().getServer());
+            removeEffectAt(((ServerLevel) player.level()).getServer(), id);
+            saveEffects(((ServerLevel) player.level()).getServer());
             exitEditMode(player);
             player.sendSystemMessage(Component.literal("§cEffet supprimé · inventaire restauré."));
             return;
@@ -698,7 +698,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             case 5 -> { effect.radius = Math.max(0.25f, effect.radius / 1.1f); message = "Taille −10 %"; }
             default -> { return; }
         }
-        saveEffects(player.serverLevel().getServer());
+        saveEffects(((ServerLevel) player.level()).getServer());
         player.sendSystemMessage(Component.literal("§a" + message + " · axe " + (session.rotationAxis == 0 ? "X" : session.rotationAxis == 1 ? "Y" : "Z")));
     }
 
