@@ -24,7 +24,7 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.network.chat.ClickEvent;
@@ -218,7 +218,9 @@ public final class EnergyBuilderMod implements ModInitializer {
                             EFFECTS.get(i).displayTag = displayTag;
                             EFFECTS.get(i).displayPreset = name;
                         }
-                        spawnPresetDisplays((ServerLevel)p.level(), name, displayTag, p.getX(), p.getY() + 0.15, p.getZ());
+                        List<String> displayIds = spawnPresetDisplays((ServerLevel)p.level(), name, displayTag, p.getX(), p.getY() + 0.15, p.getZ());
+                        for (int i = firstPresetEffect; i < EFFECTS.size(); i++)
+                            EFFECTS.get(i).displayIds = String.join(",", displayIds);
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aModèle " + name + " ajouté avec sa structure display."), false);
                         return 1;
@@ -469,7 +471,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             +"§e/preview <forme> <rayon> <r> <g> <b> §7Aperçu temporaire\n"
             +"§e/preset <portal|core|tunnel|reactor|crystal|star> §7Modèle prêt à l'emploi\n"
             +"§e/list §7Lister | §e/select <id> §7Sélectionner | §e/deselect §7Désélectionner\n"
-            +"§e/selected §7Détails | §e/remove <id> §7Supprimer\n"
+            +"§e/selected §7Détails | §e/remove <id> §7Supprimer | §e/remove-selected §7Supprimer la sélection + displays\n"
             +"§e/move-selected <dx> <dy> <dz> §7Déplacer la sélection\n"
             +"§e/rotate-selected <x> <y> <z> §7Tourner | §e/scale-selected <facteur> §7Redimensionner\n"
             +"§e/gradient-selected <r> <g> <b> §7Dégradé\n"
@@ -502,82 +504,86 @@ public final class EnergyBuilderMod implements ModInitializer {
         if(id<0 || id>=EFFECTS.size()){source.sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return null;}
         return EFFECTS.get(id);
     }
-    private static void spawnPresetDisplays(ServerLevel level, String preset, String tag, double x, double y, double z) {
+    private static List<String> spawnPresetDisplays(ServerLevel level, String preset, String tag, double x, double y, double z) {
+        List<String> displayIds = new ArrayList<>();
         switch (preset) {
             case "portal" -> {
                 for (int i = 0; i < 16; i++) {
                     double a = Math.PI * 2 * i / 16;
                     addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.AMETHYST_BLOCK : Blocks.SEA_LANTERN,
-                        x + Math.cos(a) * 2.7, y, z + Math.sin(a) * 2.7);
+                        x + Math.cos(a) * 2.7, y, z + Math.sin(a) * 2.7, displayIds);
                 }
             }
             case "core" -> {
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 0.1, z);
+                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 0.1, z, displayIds);
                 for (int i = 0; i < 8; i++) {
                     double a = Math.PI * 2 * i / 8;
-                    addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x + Math.cos(a) * 1.4, y, z + Math.sin(a) * 1.4);
+                    addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x + Math.cos(a) * 1.4, y, z + Math.sin(a) * 1.4, displayIds);
                 }
-                addPresetDisplay(level, tag, Blocks.CYAN_STAINED_GLASS, x, y + 1.4, z);
-                addPresetDisplay(level, tag, Blocks.CYAN_STAINED_GLASS, x, y - 1.2, z);
+                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 1.4, z, displayIds);
+                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y - 1.2, z, displayIds);
             }
             case "tunnel" -> {
                 for (int i = -4; i <= 4; i++) {
-                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.CYAN_STAINED_GLASS : Blocks.AMETHYST_BLOCK,
-                        x - 1.5, y + 1.0, z + i);
-                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.AMETHYST_BLOCK : Blocks.CYAN_STAINED_GLASS,
-                        x + 1.5, y - 1.0, z + i);
+                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.SEA_LANTERN : Blocks.AMETHYST_BLOCK,
+                        x - 1.5, y + 1.0, z + i, displayIds);
+                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.AMETHYST_BLOCK : Blocks.SEA_LANTERN,
+                        x + 1.5, y - 1.0, z + i, displayIds);
                 }
             }
             case "reactor" -> {
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y, z);
+                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y, z, displayIds);
                 for (int i = 0; i < 8; i++) {
                     double a = Math.PI * 2 * i / 8;
-                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.COPPER_BLOCK : Blocks.AMETHYST_BLOCK,
-                        x + Math.cos(a) * 2.0, y, z + Math.sin(a) * 2.0);
+                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.GOLD_BLOCK : Blocks.AMETHYST_BLOCK,
+                        x + Math.cos(a) * 2.0, y, z + Math.sin(a) * 2.0, displayIds);
                 }
-                addPresetDisplay(level, tag, Blocks.CYAN_STAINED_GLASS, x, y + 1.5, z);
-                addPresetDisplay(level, tag, Blocks.CYAN_STAINED_GLASS, x, y - 1.5, z);
+                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 1.5, z, displayIds);
+                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y - 1.5, z, displayIds);
             }
             case "crystal" -> {
-                addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x, y + 1.0, z);
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y, z);
-                addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x, y - 1.0, z);
+                addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x, y + 1.0, z, displayIds);
+                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y, z, displayIds);
+                addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x, y - 1.0, z, displayIds);
                 for (int i = 0; i < 4; i++) {
                     double a = Math.PI / 4 + i * Math.PI / 2;
-                    addPresetDisplay(level, tag, Blocks.PURPLE_STAINED_GLASS,
-                        x + Math.cos(a) * 1.5, y, z + Math.sin(a) * 1.5);
+                    addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK,
+                        x + Math.cos(a) * 1.5, y, z + Math.sin(a) * 1.5, displayIds);
                 }
             }
             case "star" -> {
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x, y, z);
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x + 2, y, z);
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x - 2, y, z);
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x, y, z + 2);
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x, y, z - 2);
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 1, z);
+                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x, y, z, displayIds);
+                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x + 2, y, z, displayIds);
+                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x - 2, y, z, displayIds);
+                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x, y, z + 2, displayIds);
+                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x, y, z - 2, displayIds);
+                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 1, z, displayIds);
             }
             default -> { }
         }
+        return displayIds;
     }
 
     private static void addPresetDisplay(ServerLevel level, String tag, net.minecraft.world.level.block.Block block,
-                                         double x, double y, double z) {
-        Display.BlockDisplay display = EntityType.BLOCK_DISPLAY.create(level, EntitySpawnReason.COMMAND);
+                                         double x, double y, double z, List<String> displayIds) {
+        Display.BlockDisplay display = EntityTypes.BLOCK_DISPLAY.create(level, EntitySpawnReason.COMMAND);
         if (display == null) return;
         display.setBlockState(block.defaultBlockState());
         display.setPos(x, y, z);
-        display.addTag(tag);
         level.addFreshEntity(display);
+        displayIds.add(display.getUUID().toString());
     }
 
     private static void removePresetDisplays(MinecraftServer server, EnergyEffect effect) {
-        if (effect.displayTag.isEmpty()) return;
+        if (effect.displayIds.isEmpty()) return;
         for (ServerLevel level : server.getAllLevels()) {
             if (!effect.dimension.equals(level.dimension().toString())) continue;
-            AABB area = new AABB(effect.x - 16, effect.y - 16, effect.z - 16,
-                effect.x + 16, effect.y + 16, effect.z + 16);
-            for (Display.BlockDisplay display : level.getEntitiesOfClass(Display.BlockDisplay.class, area,
-                    entity -> entity.getTags().contains(effect.displayTag))) display.discard();
+            for (String id : effect.displayIds.split(",")) {
+                try {
+                    var entity = level.getEntity(UUID.fromString(id));
+                    if (entity instanceof Display.BlockDisplay display) display.discard();
+                } catch (IllegalArgumentException ignored) { }
+            }
         }
     }
 
@@ -587,7 +593,9 @@ public final class EnergyBuilderMod implements ModInitializer {
             if (effect.displayTag.isEmpty() || !spawned.add(effect.displayTag)) continue;
             for (ServerLevel level : server.getAllLevels()) {
                 if (effect.dimension.equals(level.dimension().toString())) {
-                    spawnPresetDisplays(level, effect.displayPreset, effect.displayTag, effect.x, effect.y, effect.z);
+                    List<String> ids = spawnPresetDisplays(level, effect.displayPreset, effect.displayTag, effect.x, effect.y, effect.z);
+                    for (EnergyEffect member : effects)
+                        if (member.displayTag.equals(effect.displayTag)) member.displayIds = String.join(",", ids);
                     break;
                 }
             }
@@ -632,7 +640,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             String[] p=line.split("\\t",-1);
             // Accept the first prototype's literal backslash-t separator and 9-field format.
             if(p.length==1 && line.contains("\\t")) p=line.split(java.util.regex.Pattern.quote("\\t"),-1);
-            if(p.length!=9 && p.length!=19 && p.length!=21)throw new IllegalArgumentException("Format de création non reconnu.");
+            if(p.length!=9 && p.length!=19 && p.length!=21 && p.length!=22)throw new IllegalArgumentException("Format de création non reconnu.");
             EnergyEffect e=new EnergyEffect(p[0],Double.parseDouble(p[1]),Double.parseDouble(p[2]),Double.parseDouble(p[3]),
                 Float.parseFloat(p[4]),p[5],Float.parseFloat(p[6]),Float.parseFloat(p[7]),Float.parseFloat(p[8]));
             if(p.length>=19){
@@ -640,7 +648,8 @@ public final class EnergyBuilderMod implements ModInitializer {
                 e.rotX=Float.parseFloat(p[12]);e.rotY=Float.parseFloat(p[13]);e.rotZ=Float.parseFloat(p[14]);
                 e.mode=p[15];e.speed=Float.parseFloat(p[16]);e.glow=Float.parseFloat(p[17]);e.phase=Float.parseFloat(p[18]);
             }
-            if(p.length==21){e.displayTag=p[19];e.displayPreset=p[20];}
+            if(p.length>=21){e.displayTag=p[19];e.displayPreset=p[20];}
+            if(p.length==22)e.displayIds=p[21];
             parsed.add(e);
         } return parsed;
     }
@@ -800,17 +809,17 @@ public final class EnergyBuilderMod implements ModInitializer {
 
     private static final class EnergyEffect {
         final String dimension; double x,y,z; float radius,red,green,blue,r2, g2,b2,rotX,rotY,rotZ,speed=1,glow=1.2f,phase;
-        String shape,mode="rotate",displayTag="",displayPreset="";
+        String shape,mode="rotate",displayTag="",displayPreset="",displayIds="";
         EnergyEffect(String dimension,double x,double y,double z,float radius,String shape,float red,float green,float blue){
             this.dimension=dimension;this.x=x;this.y=y;this.z=z;this.radius=radius;this.shape=shape;
             this.red=red;this.green=green;this.blue=blue;this.r2=red;this.g2=green;this.b2=blue;
         }
         EnergyEffect copy(){EnergyEffect e=new EnergyEffect(dimension,x,y,z,radius,shape,red,green,blue);
             e.r2=r2;e.g2=g2;e.b2=b2;e.rotX=rotX;e.rotY=rotY;e.rotZ=rotZ;e.speed=speed;e.glow=glow;e.phase=phase;e.mode=mode;
-            e.displayTag=displayTag;e.displayPreset=displayPreset;return e;}
+            e.displayTag=displayTag;e.displayPreset=displayPreset;e.displayIds=displayIds;return e;}
         String serialize(){return String.join("\t",dimension,Double.toString(x),Double.toString(y),Double.toString(z),
             Float.toString(radius),shape,Float.toString(red),Float.toString(green),Float.toString(blue),
             Float.toString(r2),Float.toString(g2),Float.toString(b2),Float.toString(rotX),Float.toString(rotY),
-            Float.toString(rotZ),mode,Float.toString(speed),Float.toString(glow),Float.toString(phase),displayTag,displayPreset);}
+            Float.toString(rotZ),mode,Float.toString(speed),Float.toString(glow),Float.toString(phase),displayTag,displayPreset,displayIds);}
     }
 }
