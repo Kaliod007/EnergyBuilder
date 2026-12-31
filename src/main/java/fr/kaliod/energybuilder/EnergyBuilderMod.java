@@ -29,6 +29,8 @@ import net.minecraft.server.level.ServerPlayer;
 
 public final class EnergyBuilderMod implements ModInitializer {
     private static final String WAND_NAME = "Energy Builder - Wand";
+    private static final int[][] CUBE_EDGES = {{0,1},{1,3},{3,2},{2,0},{4,5},{5,7},{7,6},{6,4},{0,4},{1,5},{2,6},{3,7}};
+    private static final double[][] CUBE_VERTICES = {{-1,-1,-1},{1,-1,-1},{-1,1,-1},{1,1,-1},{-1,-1,1},{1,-1,1},{-1,1,1},{1,1,1}};
     private static final List<EnergyEffect> EFFECTS = new ArrayList<>();
     private static final Deque<List<EnergyEffect>> UNDO = new ArrayDeque<>();
     private static final Deque<List<EnergyEffect>> REDO = new ArrayDeque<>();
@@ -350,8 +352,10 @@ public final class EnergyBuilderMod implements ModInitializer {
         player.sendSystemMessage(Component.literal("§e[Voir les créations]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder list"))));
         player.sendSystemMessage(Component.literal("§b[Portail] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset portal")))
             .append(Component.literal("§d[Réacteur] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset reactor"))))
-            .append(Component.literal("§a[Galerie de cristal] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset crystal"))))
+            .append(Component.literal("§a[Cristal] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset crystal"))))
             .append(Component.literal("§e[Étoile]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset star")))));
+        player.sendSystemMessage(Component.literal("§6[Cœur] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset core")))
+            .append(Component.literal("§3[Tunnel]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset tunnel"))));
         player.sendSystemMessage(Component.literal("§7[Commandes détaillées]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder help"))));
         player.sendSystemMessage(Component.literal("§8Astuce : clic droit avec la baguette près d'un effet pour le sélectionner."));
     }
@@ -469,13 +473,14 @@ public final class EnergyBuilderMod implements ModInitializer {
                 case "spiral" -> {lx=Math.cos(angle+phase)*radius;ly=(t-0.5)*3.2;lz=Math.sin(angle+phase)*radius;}
                 case "helix", "double_helix" -> {lx=Math.cos(angle*2+phase)*radius;ly=(t-0.5)*4.0;lz=Math.sin(angle*2+phase)*radius;}
                 case "sphere" -> {double phi=Math.acos(1-2*t);lx=Math.cos(angle)*Math.sin(phi)*radius;ly=Math.cos(phi)*radius;lz=Math.sin(angle)*Math.sin(phi)*radius;}
-                case "cube" -> {int edge=i/4;double u=(i%4)/4.0;int[][] edges={{0,1},{1,3},{3,2},{2,0},{4,5},{5,7},{7,6},{6,4},{0,4},{1,5},{2,6},{3,7}};double[][] v={{-1,-1,-1},{1,-1,-1},{-1,1,-1},{1,1,-1},{-1,-1,1},{1,-1,1},{-1,1,1},{1,1,1}};double[] a=v[edges[edge][0]],b=v[edges[edge][1]];lx=(a[0]+(b[0]-a[0])*u)*radius;ly=(a[1]+(b[1]-a[1])*u)*radius;lz=(a[2]+(b[2]-a[2])*u)*radius;}
+                case "cube" -> {int edge=i/4;double u=(i%4)/4.0;double[] a=CUBE_VERTICES[CUBE_EDGES[edge][0]],b=CUBE_VERTICES[CUBE_EDGES[edge][1]];lx=(a[0]+(b[0]-a[0])*u)*radius;ly=(a[1]+(b[1]-a[1])*u)*radius;lz=(a[2]+(b[2]-a[2])*u)*radius;}
                 case "star" -> {int vertex=i/8;double u=(i%8)/8.0;double a=-Math.PI/2+vertex*Math.PI/5,b=-Math.PI/2+(vertex+1)*Math.PI/5;double ra=vertex%2==0?radius:radius*0.42,rb=(vertex+1)%2==0?radius:radius*0.42;lx=Math.cos(a)*ra*(1-u)+Math.cos(b)*rb*u;lz=Math.sin(a)*ra*(1-u)+Math.sin(b)*rb*u;ly=0;}
                 default -> {lx=Math.cos(angle+phase)*radius;ly=0;lz=Math.sin(angle+phase)*radius;}
             }
             if(e.mode.equals("wave")) ly+=Math.sin(angle*2+time)*0.22;
             if(e.mode.equals("flicker") && Math.sin(tick*0.31+i*12.9898+strand*3.1)<-0.25) continue;
-            double rx=Math.toRadians(e.rotX),ry=Math.toRadians(e.rotY),rz=Math.toRadians(e.rotZ);
+            double spin=(e.mode.equals("rotate")||e.mode.equals("orbit"))?time:0;
+            double rx=Math.toRadians(e.rotX)+spin*0.4,ry=Math.toRadians(e.rotY)+spin,rz=Math.toRadians(e.rotZ)+spin*0.25;
             double y1=ly*Math.cos(rx)-lz*Math.sin(rx),z1=ly*Math.sin(rx)+lz*Math.cos(rx);
             double x2=lx*Math.cos(ry)+z1*Math.sin(ry),z2=-lx*Math.sin(ry)+z1*Math.cos(ry);
             double x3=x2*Math.cos(rz)-y1*Math.sin(rz),y3=x2*Math.sin(rz)+y1*Math.cos(rz);
