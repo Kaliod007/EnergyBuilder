@@ -55,6 +55,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         private static boolean gradient = true, stateInitialized = false;
         private static boolean draggingPreview = false;
         private static double previewYaw = -0.62, previewPitch = 0.08, previewZoom = 1.0;
+        private static double lastDragX, lastDragY;
         private static String statusMessage = "";
 
         private BuilderScreen() {
@@ -161,6 +162,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                     previewZoom = 1.0;
                 } else {
                     draggingPreview = true;
+                    lastDragX = event.x();
+                    lastDragY = event.y();
                 }
                 return true;
             }
@@ -177,13 +180,20 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         }
 
         @Override
-        public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        public void mouseMoved(double mouseX, double mouseY) {
             if (draggingPreview) {
-                previewYaw += deltaX * 0.012;
-                previewPitch = Math.max(-1.15, Math.min(1.15, previewPitch + deltaY * 0.012));
-                return true;
+                previewYaw += (mouseX - lastDragX) * 0.012;
+                previewPitch = Math.max(-1.15, Math.min(1.15, previewPitch + (mouseY - lastDragY) * 0.012));
+                lastDragX = mouseX;
+                lastDragY = mouseY;
             }
-            return super.mouseDragged(event, deltaX, deltaY);
+            super.mouseMoved(mouseX, mouseY);
+        }
+
+        @Override
+        public void onClose() {
+            draggingPreview = false;
+            super.onClose();
         }
 
         @Override
