@@ -22,6 +22,9 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
+import com.mojang.math.Transformation;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
@@ -208,7 +211,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                                 addPreset(p, "cube", 2.0f, 0.25f, 0.7f, 1.0f, 0.8f, 0.25f, 1.0f, "rotate", 0.35f);
                                 addPreset(p, "star", 2.8f, 1.0f, 0.65f, 0.2f, 1.0f, 0.95f, 0.5f, "pulse", 0.8f);
                             }
-                            case "star" -> addPreset(p, "star", 3.0f, 0.95f, 0.25f, 0.05f, 1.0f, 0.8f, 0.2f, "flicker", 1.0f);
+                            case "star" -> addPreset(p, "star", 3.0f, 0.95f, 0.25f, 0.05f, 1.0f, 0.8f, 0.2f, "static", 1.0f);
                             default -> {
                                 c.getSource().sendFailure(Component.literal("Modèles : portal, core, tunnel, reactor, crystal, star."));
                                 return 0;
@@ -524,11 +527,14 @@ public final class EnergyBuilderMod implements ModInitializer {
                 addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y - 1.2, z, displayIds);
             }
             case "tunnel" -> {
-                for (int i = -4; i <= 4; i++) {
-                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.SEA_LANTERN : Blocks.AMETHYST_BLOCK,
-                        x - 1.5, y + 1.0, z + i, displayIds);
-                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.AMETHYST_BLOCK : Blocks.SEA_LANTERN,
-                        x + 1.5, y - 1.0, z + i, displayIds);
+                // A fixed two-strand helix mirrors the particle tunnel without moving the display entities.
+                for (int strand = 0; strand < 2; strand++) {
+                    for (int i = 0; i < 16; i++) {
+                        double t = (double)i / 15.0;
+                        double angle = t * Math.PI * 4.0 + strand * Math.PI;
+                        addPresetDisplay(level, tag, (i + strand) % 3 == 0 ? Blocks.SEA_LANTERN : Blocks.AMETHYST_BLOCK,
+                            x + Math.cos(angle) * 1.65, y + (t - 0.5) * 4.0, z + Math.sin(angle) * 1.65, displayIds);
+                    }
                 }
             }
             case "reactor" -> {
@@ -552,12 +558,13 @@ public final class EnergyBuilderMod implements ModInitializer {
                 }
             }
             case "star" -> {
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x, y, z, displayIds);
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x + 2, y, z, displayIds);
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x - 2, y, z, displayIds);
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x, y, z + 2, displayIds);
-                addPresetDisplay(level, tag, Blocks.GOLD_BLOCK, x, y, z - 2, displayIds);
-                addPresetDisplay(level, tag, Blocks.SEA_LANTERN, x, y + 1, z, displayIds);
+                for (int i = 0; i < 10; i++) {
+                    double angle = -Math.PI / 2 + i * Math.PI / 5;
+                    double radius = i % 2 == 0 ? 2.4 : 1.1;
+                    addPresetDisplay(level, tag, i % 2 == 0 ? Blocks.SEA_LANTERN : Blocks.GOLD_BLOCK,
+                        x + Math.cos(angle) * radius, y + 0.1, z + Math.sin(angle) * radius, displayIds);
+                }
+                addPresetDisplay(level, tag, Blocks.AMETHYST_BLOCK, x, y + 0.2, z, displayIds);
             }
             default -> { }
         }
@@ -570,6 +577,10 @@ public final class EnergyBuilderMod implements ModInitializer {
         if (display == null) return;
         display.setBlockState(block.defaultBlockState());
         display.setPos(x, y, z);
+        float scale = block == Blocks.SEA_LANTERN ? 0.48f : 0.34f;
+        display.setTransformation(new Transformation(
+            new Vector3f(-scale * 0.5f, -scale * 0.5f, -scale * 0.5f),
+            new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()));
         level.addFreshEntity(display);
         displayIds.add(display.getUUID().toString());
     }
