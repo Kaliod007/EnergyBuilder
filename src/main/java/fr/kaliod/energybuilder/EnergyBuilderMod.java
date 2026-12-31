@@ -82,7 +82,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aCréation " + shape + " enregistrée. RGB " + rgb(r,g,b)), false);
                         return 1;
-                    }))))
+                    })))))
                 .then(Commands.literal("preview")
                     .then(Commands.argument("shape", StringArgumentType.word())
                     .then(Commands.argument("radius", FloatArgumentType.floatArg(0.5f, 16))
@@ -99,7 +99,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         renderEffect((ServerLevel)p.level(), sample, animationTick, true);
                         c.getSource().sendSuccess(() -> Component.literal("§bAperçu affiché. Pour l'enregistrer : /energybuilder create ..."), false);
                         return 1;
-                    }))))
+                    })))))
                 .then(Commands.literal("preset")
                     .then(Commands.argument("name", StringArgumentType.word()).executes(c -> {
                         String name = StringArgumentType.getString(c, "name").toLowerCase();
@@ -138,7 +138,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aCréation déplacée."), false);
                         return 1;
-                    })))))
+                    }))))))
                 .then(Commands.literal("rotate")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
                     .then(Commands.argument("x", FloatArgumentType.floatArg(-360,360))
@@ -153,7 +153,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aRotation mise à jour."), false);
                         return 1;
-                    })))))
+                    }))))))
                 .then(Commands.literal("scale")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
                     .then(Commands.argument("factor", FloatArgumentType.floatArg(0.1f, 5))
@@ -165,7 +165,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aTaille mise à jour. Rayon : " + e.radius), false);
                         return 1;
-                    }))))
+                    })))))
                 .then(Commands.literal("gradient")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
                     .then(rgbArguments(c -> {
@@ -178,7 +178,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aDeuxième couleur du dégradé : " + rgb(e.r2,e.g2,e.b2)), false);
                         return 1;
-                    }))))
+                    })))))
                 .then(Commands.literal("animate")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
                     .then(Commands.argument("mode", StringArgumentType.word())
@@ -196,7 +196,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aAnimation : " + mode + " / vitesse " + e.speed), false);
                         return 1;
-                    }))))
+                    })))))
                 .then(Commands.literal("list").executes(c -> {
                     if (EFFECTS.isEmpty()) {
                         c.getSource().sendSuccess(() -> Component.literal("§7Aucune création enregistrée."), false);
