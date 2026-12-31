@@ -5,7 +5,7 @@ Fabric mod for Minecraft **26.4.1** (Java 25), with a client builder screen and 
 ## Current features
 
 - Admin-only commands and builder wand; right-click near a saved effect to select it.
-- Shapes: circle, spiral, sphere, helix, double helix, cube and star.
+- Shapes: neon column, hologram column, layered energy core, circle, spiral, sphere, helix, double helix, cube and star.
 - One-shot preview before saving.
 - RGB gradients with two endpoint colors.
 - Animation modes: rotate, orbit, pulse, breathe, wave, flicker and static.
@@ -17,7 +17,7 @@ Fabric mod for Minecraft **26.4.1** (Java 25), with a client builder screen and 
 
 ## Quick start
 
-Press **G** in a world to open the guided effect builder. Pick a style, adjust shape, size, colors, animation and glow, then preview or place it. The key can be changed in Options > Controls. `/energybuilder menu` remains available as a chat menu.
+Press **G** in a world to open the guided effect builder. Pick a style, adjust shape, size, colors, animation and glow, aim at a block, then preview or place the effect there. The key can be changed in Options > Controls. `/energybuilder menu` remains available as a chat menu.
 
 Examples:
 
@@ -46,4 +46,4 @@ Glow uses larger/brighter-looking particles, not actual world light sources. Pre
 
 GitHub Actions builds the JAR with Java 25. Open the latest successful workflow run and download its artifact ZIP, then extract the JAR into the server's `mods` folder.
 
-The builder screen includes six starter styles, editable shape, size, two-color gradient, animation, speed and glow controls, plus one locally saved custom preset slot. A successful CI build confirms compilation only. A live Minecraft server test is still required to validate gameplay, effects, saving and performance.
+The builder screen includes nine starter styles, editable shape, size, two-color gradient, animation, speed and glow controls, plus one locally saved custom preset slot. The new column styles use denser layered particles to create a central beam, hologram outline or animated energy core. A successful CI build confirms compilation only. A live Minecraft server test is still required to validate gameplay, effects, saving and performance.
