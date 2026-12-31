@@ -368,7 +368,9 @@ public final class EnergyBuilderClient implements ClientModInitializer {
 
             int boxY = y + 88, boxH = Math.min(127, h - 167);
             panel(g, x + 10, boxY, w - 20, boxH, 0xFF101321, 0xFF514D7C);
-            g.text(this.font, "🎨  PERSONNALISATION", x + 20, boxY + 10, 0xFFF1E8FF, true);
+            g.text(this.font, "PERSONNALISATION", x + 20, boxY + 10, 0xFFF1E8FF, true);
+            g.text(this.font, "Dégradé", x + w - 105, boxY + 11, 0xFFB8C1DE, false);
+            toggle(g, x + w - 52, boxY + 7, gradient);
             int mid = x + w / 2;
             settingCell(g, x + 16, boxY + 30, w / 2 - 20, "Forme", SHAPES.get(shapeIndex), color(COLORS[colorIndex], 0xFF));
             settingCell(g, mid + 4, boxY + 30, w / 2 - 20, "Taille", SIZES[sizeIndex] + "x", 0xFF9E47FF);
@@ -376,8 +378,6 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             settingCell(g, mid + 4, boxY + 58, w / 2 - 20, "Couleur secondaire", COLOR_NAMES[color2Index], color(COLORS[color2Index], 0xFF));
             settingCell(g, x + 16, boxY + 86, w / 2 - 20, "Animation", MODES.get(modeIndex), 0xFFB345FF);
             settingCell(g, mid + 4, boxY + 86, w / 2 - 20, "Intensité", String.format(java.util.Locale.ROOT, "%.1fx", glowStep / 10.0), 0xFF48D9FF);
-            g.text(this.font, "Dégradé", x + 18, boxY + boxH - 20, 0xFFD9DDF0, false);
-            toggle(g, x + w - 55, boxY + boxH - 23, gradient);
 
             int advancedY = y + h - 70;
             panel(g, x + 10, advancedY, w - 20, 58, 0xFF101321, 0xFF514D7C);
