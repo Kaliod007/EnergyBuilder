@@ -49,15 +49,18 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         private static final String[] PROFILE_NAMES = {"Colonne néon", "Hologramme", "Portail", "Réacteur", "Cristal", "Étoile", "Colonne solide", "Colonne holo", "Noyau énergie", "Mon preset"};
         private static final String[] TABS = {"Créer", "Modèles", "Bibliothèque", "Édition", "Import / Export", "Réglages"};
 
-        private int shapeIndex = 0, modeIndex = 0, colorIndex = 0, color2Index = 1, sizeIndex = 4;
-        private int profileIndex = 0, speedStep = 10, glowStep = 15, activeTab = 0;
-        private float red2 = 0.55f, green2 = 0.12f, blue2 = 1.0f;
-        private boolean gradient = true;
-        private String statusMessage = "";
+        private static int shapeIndex = 0, modeIndex = 0, colorIndex = 0, color2Index = 1, sizeIndex = 4;
+        private static int profileIndex = 0, speedStep = 10, glowStep = 15, activeTab = 0;
+        private static float red2 = 0.55f, green2 = 0.12f, blue2 = 1.0f;
+        private static boolean gradient = true, stateInitialized = false;
+        private static String statusMessage = "";
 
         private BuilderScreen() {
             super(Component.literal("Energy Builder"));
-            loadCustomPreset();
+            if (!stateInitialized) {
+                loadCustomPreset();
+                stateInitialized = true;
+            }
         }
 
         private int panelWidth() { return Math.max(300, Math.min(1180, this.width - 20)); }
@@ -333,9 +336,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         }
 
         private void drawPreview(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-            // A clean in-menu preview: dark sky, horizon, grid floor and a live geometric effect.
             g.fill(x + 2, y + 2, x + w - 2, y + h - 2, 0xFF101A32);
-            int horizon = y + (int)(h * 0.68);
+            int horizon = y + (int)(h * 0.69);
             g.fill(x + 2, horizon, x + w - 2, y + h - 2, 0xFF11182A);
             for (int i = 0; i < 7; i++) {
                 int gy = horizon + 8 + i * Math.max(4, (h - (horizon-y) - 12) / 7);
@@ -348,46 +350,112 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             g.fill(x + 12, y + 10, x + 157, y + 34, 0xC80A0D1A);
             g.text(this.font, "✧  APERÇU EN DIRECT", x + 20, y + 18, 0xFF8EE6FF, true);
 
-            int cx = x + w / 2, cy = y + (int)(h * 0.48);
-            int radius = Math.max(22, Math.min(w / 4, h / 4));
-            radius = (int)(radius * (0.72 + SIZES[sizeIndex] * 0.075));
-            int c1 = color(COLORS[colorIndex], 0xFF), c2 = color(gradient ? COLORS[color2Index] : COLORS[colorIndex], 0xFF);
-            int glow1 = color(COLORS[colorIndex], 0x30), glow2 = color(gradient ? COLORS[color2Index] : COLORS[colorIndex], 0x38);
-            double t = (System.currentTimeMillis() % 8000L) / 8000.0 * Math.PI * 2.0;
+            double radius = SIZES[sizeIndex];
+            double tick = System.currentTimeMillis() / 50.0;
+            double clock = tick * 0.025 * (speedStep / 10.0);
+            String mode = MODES.get(modeIndex);
+            double pulse = (mode.equals("pulse") || mode.equals("breathe"))
+                ? 1.0 + (mode.equals("breathe") ? 0.2 : 0.12) * Math.sin(tick * 0.08 * (speedStep / 10.0)) : 1.0;
+            int base = color(COLORS[colorIndex], 0xFF);
+            int second = color(gradient ? COLORS[color2Index] : COLORS[colorIndex], 0xFF);
+            int scale = Math.max(3, Math.min((w - 48) / (int)Math.max(7, radius * 4.2), (h - 75) / (int)Math.max(8, radius * 4.0)));
+            int cx = x + w / 2, cy = y + (int)(h * 0.50);
+            int points = shapeIndex == 7 ? 120 : shapeIndex == 9 ? 80 : shapeIndex == 8 ? 48
+                : shapeIndex == 4 ? 72 : shapeIndex == 3 || shapeIndex == 6 ? 80 : 64;
             g.text(this.font, PROFILE_NAMES[profileIndex] + "  ·  " + SIZES[sizeIndex] + "x", x + 14, y + h - 31, 0xFFE7E9FF, true);
 
             if (shapeIndex <= 2) {
-                line(g, cx, cy - radius, cx, cy + radius, glow1, 9);
-                line(g, cx, cy - radius, cx, cy + radius, c1, 3);
-                drawEllipse(g, cx, cy - radius, (int)(radius * 0.64), 10, c2, 54, t);
-                drawEllipse(g, cx, cy + radius, (int)(radius * 0.64), 10, c1, 54, -t);
-            } else if (shapeIndex == 5) {
-                drawEllipse(g, cx, cy, radius, radius / 2, c1, 72, t);
-                drawEllipse(g, cx, cy, radius / 2, radius, c2, 72, -t);
-            } else if (shapeIndex == 7) {
-                drawEllipse(g, cx, cy, radius, radius, c1, 64, t);
-                drawEllipse(g, cx, cy, radius / 2, radius, c2, 64, -t);
-                drawEllipse(g, cx, cy, radius, radius / 2, c2, 64, t);
-            } else if (shapeIndex == 8) {
-                drawCube(g, cx, cy, radius, c1, c2);
-            } else if (shapeIndex == 9) {
-                drawStar(g, cx, cy, radius, c1, c2);
+                int segments = shapeIndex == 1 ? 64 : 48;
+                double height = Math.max(3.0, radius * 2.8), width = Math.max(0.08, radius * 0.16);
+                for (int i = 0; i < segments; i++) {
+                    double t = (double)i / (segments - 1), py = (t - 0.5) * height;
+                    if (mode.equals("wave")) py += Math.sin(tick * 0.05 * (speedStep / 10.0) + t * Math.PI * 4) * 0.08;
+                    if (mode.equals("flicker") && Math.sin(tick * 0.31 + i * 12.9898) < -0.25) continue;
+                    int col = blendPreviewColor(base, second, t);
+                    previewDust(g, cx, cy, scale, 0, py, 0, col, glowStep / 10.0f + 1.15f);
+                    if (shapeIndex == 0) {
+                        for (int side = 0; side < 4; side++) {
+                            double angle = side * Math.PI / 2 + (mode.equals("rotate") ? clock * 0.12 : 0);
+                            previewDust(g, cx, cy, scale, Math.cos(angle) * width * pulse, py,
+                                Math.sin(angle) * width * pulse, col, Math.max(0.35f, glowStep / 10.0f * 0.55f));
+                        }
+                    } else if (shapeIndex == 1) {
+                        double orbit = mode.equals("rotate") || mode.equals("orbit") ? clock * 0.35 : 0;
+                        for (int corner = 0; corner < 4; corner++) {
+                            double angle = Math.PI / 4 + corner * Math.PI / 2 + orbit;
+                            previewDust(g, cx, cy, scale, Math.cos(angle) * radius * 0.48, py,
+                                Math.sin(angle) * radius * 0.48, col, Math.max(0.35f, glowStep / 10.0f * 0.55f));
+                        }
+                        if (i % 3 == 0) previewDust(g, cx, cy, scale, 0, py, 0, col, glowStep / 10.0f);
+                    } else {
+                        for (int strand = 0; strand < 2; strand++) {
+                            double spin = mode.equals("rotate") || mode.equals("orbit") ? clock : 0;
+                            double angle = t * Math.PI * 8 + strand * Math.PI + spin;
+                            double ring = width * 2.6 * pulse;
+                            previewDust(g, cx, cy, scale, Math.cos(angle) * ring, py, Math.sin(angle) * ring, col, glowStep / 10.0f);
+                        }
+                    }
+                }
+                double ringRadius = shapeIndex == 1 ? radius * 0.48 : width * 1.2;
+                for (int end = -1; end <= 1; end += 2) for (int i = 0; i < 16; i++) {
+                    double angle = Math.PI * 2 * i / 16 + clock * (mode.equals("rotate") ? 0.15 : 0);
+                    previewDust(g, cx, cy, scale, Math.cos(angle) * ringRadius, end * height * 0.5,
+                        Math.sin(angle) * ringRadius, end < 0 ? base : second, 0.9f);
+                }
             } else {
-                drawHelix(g, cx, cy, radius, c1, c2, t, shapeIndex == 4 ? 2 : 1);
-            }
-
-            // Bright core and small sparks make the preview read clearly at Minecraft GUI scale.
-            g.fill(cx - 5, cy - 5, cx + 5, cy + 5, 0xFFEAFBFF);
-            g.fill(cx - 10, cy - 2, cx + 10, cy + 2, glow1);
-            for (int i = 0; i < 14; i++) {
-                double a = t * 1.7 + i * Math.PI * 2 / 14;
-                int px = cx + (int)(Math.cos(a) * radius * (0.85 + (i % 3) * 0.08));
-                int py = cy + (int)(Math.sin(a * 1.37) * radius * 0.78);
-                int s = i % 4 == 0 ? 4 : 2;
-                g.fill(px - s, py - s, px + s, py + s, i % 2 == 0 ? c1 : c2);
+                int strands = shapeIndex == 4 ? 2 : 1;
+                for (int strand = 0; strand < strands; strand++) for (int i = 0; i < points; i++) {
+                    double t = (double)i / points, phase = strand * Math.PI;
+                    double angle = Math.PI * 2 * t + ((mode.equals("rotate") || mode.equals("orbit")) ? clock : 0);
+                    double r = radius * pulse, px, py, pz;
+                    switch (shapeIndex) {
+                        case 3, 4 -> { px = Math.cos(angle * 2 + phase) * r; py = (t - 0.5) * 4.0; pz = Math.sin(angle * 2 + phase) * r; }
+                        case 5 -> { px = Math.cos(angle) * r; py = 0; pz = Math.sin(angle) * r; }
+                        case 6 -> { px = Math.cos(angle) * r; py = (t - 0.5) * 3.2; pz = Math.sin(angle) * r; }
+                        case 7 -> { double phi = Math.acos(1 - 2 * t); px = Math.cos(angle) * Math.sin(phi) * r; py = Math.cos(phi) * r; pz = Math.sin(angle) * Math.sin(phi) * r; }
+                        case 8 -> {
+                            int[][] edges = {{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
+                            int[][] v = {{-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},{-1,-1,1},{1,-1,1},{1,1,1},{-1,1,1}};
+                            int edge = i / 4; double u = (i % 4) / 4.0; int[] a = v[edges[edge][0]], b = v[edges[edge][1]];
+                            px = (a[0] + (b[0] - a[0]) * u) * r; py = (a[1] + (b[1] - a[1]) * u) * r; pz = (a[2] + (b[2] - a[2]) * u) * r;
+                        }
+                        case 9 -> {
+                            int vertex = i / 8; double u = (i % 8) / 8.0;
+                            double a = -Math.PI / 2 + vertex * Math.PI / 5, b = -Math.PI / 2 + (vertex + 1) * Math.PI / 5;
+                            double ra = vertex % 2 == 0 ? r : r * 0.42, rb = (vertex + 1) % 2 == 0 ? r : r * 0.42;
+                            px = Math.cos(a) * ra * (1 - u) + Math.cos(b) * rb * u; py = 0;
+                            pz = Math.sin(a) * ra * (1 - u) + Math.sin(b) * rb * u;
+                        }
+                        default -> { px = Math.cos(angle) * r; py = 0; pz = Math.sin(angle) * r; }
+                    }
+                    if (mode.equals("wave")) py += Math.sin(angle * 2 + clock) * 0.22;
+                    if (mode.equals("flicker") && Math.sin(tick * 0.31 + i * 12.9898 + strand * 3.1) < -0.25) continue;
+                    double spin = (mode.equals("rotate") || mode.equals("orbit")) ? clock : 0;
+                    double rx = spin * 0.4, ry = spin, rz = spin * 0.25;
+                    double y1 = py * Math.cos(rx) - pz * Math.sin(rx), z1 = py * Math.sin(rx) + pz * Math.cos(rx);
+                    double x2 = px * Math.cos(ry) + z1 * Math.sin(ry), z2 = -px * Math.sin(ry) + z1 * Math.cos(ry);
+                    double x3 = x2 * Math.cos(rz) - y1 * Math.sin(rz), y3 = x2 * Math.sin(rz) + y1 * Math.cos(rz);
+                    previewDust(g, cx, cy, scale, x3, y3, z2, blendPreviewColor(base, second, t), glowStep / 10.0f);
+                }
             }
             panel(g, x + 2, y + h - 27, w - 4, 25, 0xB8101422, 0x5548BDEB);
-            g.text(this.font, "Aperçu visuel local · les particules apparaissent en jeu", x + 12, y + h - 18, 0xFFC5D5EE, false);
+            g.text(this.font, "Même forme, taille, couleurs et animation qu’en jeu", x + 12, y + h - 18, 0xFFC5D5EE, false);
+        }
+
+        private int blendPreviewColor(int first, int second, double t) {
+            int r = (int)Math.round(((first >> 16 & 255) * (1 - t)) + ((second >> 16 & 255) * t));
+            int green = (int)Math.round(((first >> 8 & 255) * (1 - t)) + ((second >> 8 & 255) * t));
+            int b = (int)Math.round(((first & 255) * (1 - t)) + ((second & 255) * t));
+            return 0xFF000000 | r << 16 | green << 8 | b;
+        }
+
+        private void previewDust(GuiGraphicsExtractor g, int cx, int cy, int scale, double px, double py, double pz, int color, float size) {
+            int sx = cx + (int)Math.round((px - pz) * scale * 0.62);
+            int sy = cy - (int)Math.round(py * scale * 0.72) + (int)Math.round((px + pz) * scale * 0.22);
+            int dot = Math.max(1, Math.min(5, Math.round(size * 1.2f)));
+            int glow = (color & 0x00FFFFFF) | 0x28000000;
+            g.fill(sx - dot - 2, sy - dot - 2, sx + dot + 2, sy + dot + 2, glow);
+            g.fill(sx - dot, sy - dot, sx + dot + 1, sy + dot + 1, color);
         }
 
         private void drawCreatePanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
