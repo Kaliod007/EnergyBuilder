@@ -51,7 +51,11 @@ public final class EnergyBuilderMod implements ModInitializer {
     private void registerCommands() {
         CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
             dispatcher.register(Commands.literal("energybuilder")
-                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
+                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(
+                    new net.minecraft.server.permissions.Permission.HasCommandLevel(
+                        net.minecraft.server.permissions.PermissionLevel.byId(3)
+                    )
+                )))
                 .then(Commands.literal("help").executes(c -> {
                     c.getSource().sendSuccess(() -> Component.literal(helpText()), false);
                     return 1;
