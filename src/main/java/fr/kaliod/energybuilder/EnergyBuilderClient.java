@@ -184,9 +184,10 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         }
 
         private void handleEditClick(double mx, double my, int top) {
-            if (my < top + 86) sendSimpleCommand("undo");
-            else if (my < top + 164) sendSimpleCommand("redo");
-            else statusMessage = "Sélectionne un effet avec la baguette Energy Builder pour le modifier.";
+            if (my >= top + 166 && my < top + 205) sendSimpleCommand("undo");
+            else if (my >= top + 209 && my < top + 248) sendSimpleCommand("redo");
+            else if (my >= top + 252 && my < top + 291) sendSimpleCommand("remove-selected");
+            else statusMessage = "Sélectionne d’abord une création avec la baguette Energy Builder.";
         }
 
         private void sendSimpleCommand(String command) {
@@ -433,6 +434,10 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             if (activeTab == 2) {
                 actionCard(g, x + 12, y + 165, w - 24, 48, "Sauvegarder le preset actuel");
                 actionCard(g, x + 12, y + 221, w - 24, 48, "Charger mon preset");
+            } else if (activeTab == 3) {
+                actionCard(g, x + 12, y + 164, w - 24, 38, "↶  Annuler la dernière action");
+                actionCard(g, x + 12, y + 207, w - 24, 38, "↷  Rétablir l’action");
+                actionCard(g, x + 12, y + 250, w - 24, 38, "⌫  Supprimer la sélection + displays");
             }
         }
 
