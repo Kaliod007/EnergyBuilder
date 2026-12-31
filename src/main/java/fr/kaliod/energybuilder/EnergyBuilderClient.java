@@ -46,7 +46,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             {0.1f, 1.0f, 0.35f}, {1.0f, 0.78f, 0.12f}, {1.0f, 0.2f, 0.65f}
         };
         private static final String[] COLOR_NAMES = {"Cyan", "Violet", "Orange", "Vert", "Or", "Rose"};
-        private static final String[] PROFILE_NAMES = {"Colonne néon", "Hologramme", "Portail", "Réacteur", "Cristal", "Étoile"};
+        private static final String[] PROFILE_NAMES = {"Colonne néon", "Hologramme", "Portail", "Réacteur", "Cristal", "Étoile", "Mon preset"};
 
         private int shapeIndex = 0;
         private int modeIndex = 0;
@@ -72,7 +72,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             int top = Math.max(28, (this.height - 230) / 2);
             addButton("Style : " + PROFILE_NAMES[profileIndex], left, top, w * 2 + gap, () -> {
                 profileIndex = (profileIndex + 1) % PROFILE_NAMES.length;
-                applyProfile(profileIndex);
+                if (profileIndex == 6) loadCustomPreset(); else applyProfile(profileIndex);
                 refresh();
             });
             addButton("Forme : " + SHAPES.get(shapeIndex), left, top + 28, w, () -> {
@@ -98,7 +98,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 glowStep = glowStep >= 35 ? 5 : glowStep + 5; refresh();
             });
             addButton("Sauver mon preset", right, top + 106, w, this::saveCustomPreset);
-            addButton("Charger mon preset", left, top + 132, w, () -> { loadCustomPreset(); refresh(); });
+            addButton("Charger mon preset", left, top + 132, w, () -> { profileIndex=6; loadCustomPreset(); refresh(); });
             addButton("Aperçu", left, top + 164, w, () -> sendEffectCommand(true));
             addButton("Placer l’effet", right, top + 164, w, () -> sendEffectCommand(false));
             addButton("Fermer", left, top + 192, w * 2 + gap, () -> this.minecraft.setScreen(null));
@@ -121,7 +121,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 case 2 -> { shapeIndex=2; sizeIndex=5; colorIndex=2; color2Index=0; modeIndex=2; speedStep=10; glowStep=20; }
                 case 3 -> { shapeIndex=1; sizeIndex=4; colorIndex=0; color2Index=1; modeIndex=3; speedStep=12; glowStep=22; }
                 case 4 -> { shapeIndex=5; sizeIndex=3; colorIndex=1; color2Index=5; modeIndex=1; speedStep=5; glowStep=16; }
-                default -> { shapeIndex=6; sizeIndex=4; colorIndex=4; color2Index=0; modeIndex=5; speedStep=10; glowStep=20; }
+                case 5 -> { shapeIndex=6; sizeIndex=4; colorIndex=4; color2Index=0; modeIndex=5; speedStep=10; glowStep=20; }
+                default -> loadCustomPreset();
             }
             red2=COLORS[color2Index][0]; green2=COLORS[color2Index][1]; blue2=COLORS[color2Index][2];
         }
@@ -150,6 +151,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                     Integer.toString(colorIndex), Integer.toString(color2Index), MODES.get(modeIndex),
                     Integer.toString(speedStep), Integer.toString(glowStep),
                     Float.toString(red2), Float.toString(green2), Float.toString(blue2)), StandardCharsets.UTF_8);
+                profileIndex = 6;
+                refresh();
                 if (this.minecraft != null && this.minecraft.player != null)
                     this.minecraft.player.displayClientMessage(Component.literal("Preset personnalisé sauvegardé."), true);
             } catch (IOException ex) {
