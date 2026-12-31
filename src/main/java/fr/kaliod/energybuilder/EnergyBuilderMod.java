@@ -65,7 +65,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                 .then(Commands.literal("create")
                     .then(Commands.argument("shape", StringArgumentType.word())
                     .then(Commands.argument("radius", FloatArgumentType.floatArg(0.5f, 16))
-                    .then(rgbArguments().executes(c -> {
+                    .then(rgbArguments(c -> {
                         String shape = StringArgumentType.getString(c, "shape").toLowerCase();
                         if (!validShape(shape)) {
                             c.getSource().sendFailure(Component.literal("Forme inconnue. Formes : circle, spiral, sphere, helix."));
@@ -82,11 +82,11 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aCréation " + shape + " enregistrée. RGB " + rgb(r,g,b)), false);
                         return 1;
-                    })))))
+                    }))))
                 .then(Commands.literal("preview")
                     .then(Commands.argument("shape", StringArgumentType.word())
                     .then(Commands.argument("radius", FloatArgumentType.floatArg(0.5f, 16))
-                    .then(rgbArguments().executes(c -> {
+                    .then(rgbArguments(c -> {
                         String shape = StringArgumentType.getString(c, "shape").toLowerCase();
                         if (!validShape(shape)) {
                             c.getSource().sendFailure(Component.literal("Forme inconnue. Formes : circle, spiral, sphere, helix."));
@@ -99,7 +99,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         renderEffect((ServerLevel)p.level(), sample, animationTick, true);
                         c.getSource().sendSuccess(() -> Component.literal("§bAperçu affiché. Pour l'enregistrer : /energybuilder create ..."), false);
                         return 1;
-                    })))))
+                    }))))
                 .then(Commands.literal("preset")
                     .then(Commands.argument("name", StringArgumentType.word()).executes(c -> {
                         String name = StringArgumentType.getString(c, "name").toLowerCase();
@@ -138,7 +138,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aCréation déplacée."), false);
                         return 1;
-                    }))))))
+                    })))))
                 .then(Commands.literal("rotate")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
                     .then(Commands.argument("x", FloatArgumentType.floatArg(-360,360))
@@ -153,7 +153,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aRotation mise à jour."), false);
                         return 1;
-                    }))))))
+                    })))))
                 .then(Commands.literal("scale")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
                     .then(Commands.argument("factor", FloatArgumentType.floatArg(0.1f, 5))
@@ -168,7 +168,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                     }))))
                 .then(Commands.literal("gradient")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
-                    .then(rgbArguments().executes(c -> {
+                    .then(rgbArguments(c -> {
                         EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
                         if (e == null) return 0;
                         remember();
@@ -196,7 +196,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aAnimation : " + mode + " / vitesse " + e.speed), false);
                         return 1;
-                    })))))
+                    }))))
                 .then(Commands.literal("list").executes(c -> {
                     if (EFFECTS.isEmpty()) {
                         c.getSource().sendSuccess(() -> Component.literal("§7Aucune création enregistrée."), false);
@@ -251,10 +251,11 @@ public final class EnergyBuilderMod implements ModInitializer {
         );
     }
 
-    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<net.minecraft.commands.CommandSourceStack, Float> rgbArguments() {
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<net.minecraft.commands.CommandSourceStack, Float> rgbArguments(
+            com.mojang.brigadier.Command<net.minecraft.commands.CommandSourceStack> action) {
         return Commands.argument("red", FloatArgumentType.floatArg(0,1))
             .then(Commands.argument("green", FloatArgumentType.floatArg(0,1))
-            .then(Commands.argument("blue", FloatArgumentType.floatArg(0,1))));
+            .then(Commands.argument("blue", FloatArgumentType.floatArg(0,1)).executes(action)));
     }
 
     private static String helpText() {
