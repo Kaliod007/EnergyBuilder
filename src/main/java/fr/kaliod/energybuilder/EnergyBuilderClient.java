@@ -52,7 +52,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         private static int shapeIndex = 0, modeIndex = 0, colorIndex = 0, color2Index = 1, sizeIndex = 4;
         private static int profileIndex = 0, speedStep = 10, glowStep = 15, activeTab = 0;
         private static float red2 = 0.55f, green2 = 0.12f, blue2 = 1.0f;
-        private static boolean gradient = true, stateInitialized = false;
+        private static boolean gradient = true, centerOnBlock = true, stateInitialized = false;
         private static boolean draggingPreview = false;
         private static double previewYaw = -0.62, previewPitch = 0.08, previewZoom = 1.0;
         private static double lastDragX, lastDragY;
@@ -102,8 +102,11 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 addHitbox(right + 16, settingsY + 86, cellW, 25, () -> handleCreateClick(right + 20, settingsY + 98, panelY));
                 addHitbox(right + controlW / 2 + 4, settingsY + 86, cellW, 25, () -> handleCreateClick(right + controlW - 20, settingsY + 98, panelY));
                 int advancedY = panelY + panelH - 70;
-                addHitbox(right + 16, advancedY + 27, cellW, 25, () -> speedStep = speedStep >= 25 ? 5 : speedStep + 5);
-                addHitbox(right + controlW / 2 + 4, advancedY + 27, cellW, 25, () -> glowStep = glowStep >= 35 ? 5 : glowStep + 5);
+                int advancedCellW = (controlW - 48) / 3;
+                int advancedX1 = right + 16, advancedX2 = advancedX1 + advancedCellW + 6, advancedX3 = advancedX2 + advancedCellW + 6;
+                addHitbox(advancedX1, advancedY + 27, advancedCellW, 25, () -> speedStep = speedStep >= 25 ? 5 : speedStep + 5);
+                addHitbox(advancedX2, advancedY + 27, advancedCellW, 25, () -> glowStep = glowStep >= 35 ? 5 : glowStep + 5);
+                addHitbox(advancedX3, advancedY + 27, advancedCellW, 25, () -> centerOnBlock = !centerOnBlock);
             } else if (activeTab == 1) {
                 int gap2 = 8, cardW = (controlW - 30 - gap2) / 2, cardH = Math.min(48, (panelH - 68) / 5);
                 for (int i = 0; i < PROFILE_NAMES.length; i++) {
@@ -296,9 +299,10 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 return;
             }
             float[] a = COLORS[colorIndex];
+            String commandName = preview ? "custom-preview" : (centerOnBlock ? "custom-create-centered" : "custom-create");
             String command = String.format(java.util.Locale.ROOT,
                 "energybuilder %s %s %.2f %.2f %.2f %.2f %.2f %.2f %.2f %s %.1f %.1f",
-                preview ? "custom-preview" : "custom-create", SHAPES.get(shapeIndex), SIZES[sizeIndex],
+                commandName, SHAPES.get(shapeIndex), SIZES[sizeIndex],
                 a[0], a[1], a[2], gradient ? red2 : a[0], gradient ? green2 : a[1], gradient ? blue2 : a[2],
                 MODES.get(modeIndex), speedStep / 10.0, glowStep / 10.0);
             this.minecraft.getConnection().sendCommand(command);
@@ -553,8 +557,10 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             int advancedY = y + h - 70;
             panel(g, x + 10, advancedY, w - 20, 58, 0xFF101321, 0xFF514D7C);
             g.text(this.font, "⚡  OPTIONS AVANCÉES", x + 20, advancedY + 8, 0xFFFFD469, true);
-            settingCell(g, x + 16, advancedY + 27, w / 2 - 20, "Vitesse", String.format(java.util.Locale.ROOT, "%.1fx", speedStep / 10.0), 0xFFB345FF);
-            settingCell(g, mid + 4, advancedY + 27, w / 2 - 20, "Lueur", String.format(java.util.Locale.ROOT, "%.1fx", glowStep / 10.0), 0xFF48D9FF);
+            int advancedCellW = (w - 48) / 3;
+            settingCell(g, x + 16, advancedY + 27, advancedCellW, "Vitesse", String.format(java.util.Locale.ROOT, "%.1fx", speedStep / 10.0), 0xFFB345FF);
+            settingCell(g, x + 22 + advancedCellW, advancedY + 27, advancedCellW, "Lueur", String.format(java.util.Locale.ROOT, "%.1fx", glowStep / 10.0), 0xFF48D9FF);
+            settingCell(g, x + 28 + advancedCellW * 2, advancedY + 27, advancedCellW, "Centrage", centerOnBlock ? "Bloc" : "Visée", centerOnBlock ? 0xFF48D9FF : 0xFF8A91AA);
         }
 
         private void drawModelsPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
