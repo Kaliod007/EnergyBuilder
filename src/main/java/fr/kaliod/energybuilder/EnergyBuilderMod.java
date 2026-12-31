@@ -525,7 +525,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             .then(Commands.argument("mode", StringArgument.word())
             .then(Commands.argument("speed", FloatArgument.floatArg(-5,5))
             .then(Commands.argument("glow", FloatArgument.floatArg(0.1f,4.0f))
-                .executes(c -> createCustomEffect(c, centered))))))))))));
+                .executes(c -> createCustomEffect(c, centered)))))))))))));
     }
 
     private static int createCustomEffect(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c, boolean centered) {
