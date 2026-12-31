@@ -1,17 +1,50 @@
 # Energy Builder
 
-A server-side Fabric mod project targeting Minecraft 26.4.1.
+Server-side Fabric mod for Minecraft **26.4.1** (Java 25).
 
-## Target features
+## Current implementation
 
-- Admin-only builder wand
-- In-game creation and editing menu
-- Configurable particle effects and shapes
-- Persistent effects saved with the world
-- No client-side mod required where vanilla server packets and interfaces allow it
+- Admin-only commands and builder wand.
+- Shapes: circle, spiral, sphere and helix.
+- Preview effects before saving.
+- RGB gradients with two endpoint colors.
+- Animation modes: rotate, pulse, wave and static, with adjustable speed.
+- Visual glow intensity control (particle size/halo; not real block lighting).
+- Editing: move, rotate on three axes, resize.
+- Presets: portal, core and tunnel.
+- List and remove saved effects.
+- Undo/redo history for editing operations.
+- Persistent effect storage and named export/import files.
+- Server-side particles; players do not need to install the mod.
+
+## Commands
+
+All commands are under `/energybuilder`. Run `/energybuilder menu` in-game for the command guide.
+
+Examples:
+
+- `/energybuilder create circle 3 0.1 0.7 1`
+- `/energybuilder preview spiral 3 1 0.4 0.05`
+- `/energybuilder preset portal`
+- `/energybuilder move 0 0 1 0`
+- `/energybuilder rotate 0 0 45 0`
+- `/energybuilder scale 0 1.5`
+- `/energybuilder gradient 0 1 0.2 0.8`
+- `/energybuilder animate 0 pulse 1.2`
+- `/energybuilder glow 0 2.0`
+- `/energybuilder undo` / `/energybuilder redo`
+- `/energybuilder export my_build` / `/energybuilder import my_build`
+
+RGB values range from 0 to 1. Export files are stored in `config/energybuilder/exports`.
+
+## Interface and limitations
+
+The current interface is a server-side chat command menu. A fully custom graphical screen with buttons requires a client-side component and is not included in this server-only build.
+
+Glow is implemented with larger/brighter-looking particles, not actual world light sources. Preview is a temporary particle display and does not save the effect.
 
 ## Build
 
-The GitHub Actions workflow builds the project with Java 25 and uploads the JAR as a workflow artifact.
+GitHub Actions builds the JAR with Java 25. Open the latest successful workflow run and download its artifact ZIP. Extract the JAR into the server's `mods` folder.
 
-**Status:** project/build foundation only. Do not install a generated JAR on a live server until the feature implementation and server test are complete.
+**Build status:** source compiles in GitHub Actions. A live Minecraft server test is still required before treating the mod as production-ready.
