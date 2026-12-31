@@ -53,6 +53,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         private static int profileIndex = 0, speedStep = 10, glowStep = 15, activeTab = 0;
         private static float red2 = 0.55f, green2 = 0.12f, blue2 = 1.0f;
         private static boolean gradient = true, stateInitialized = false;
+        private static boolean draggingPreview = false;
+        private static double previewYaw = -0.62, previewPitch = 0.08, previewZoom = 1.0;
         private static String statusMessage = "";
 
         private BuilderScreen() {
@@ -142,6 +144,49 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         private void addHitbox(int x, int y, int width, int height, Runnable action) {
             this.addRenderableWidget(Button.builder(Component.empty(), button -> action.run())
                 .bounds(x, y, width, height).build());
+        }
+
+        private boolean insidePreview(double mx, double my) {
+            int x = panelLeft() + 8, y = contentTop() + 8;
+            return mx >= x && mx < x + previewWidth() - 16
+                && my >= y && my < y + contentBottom() - contentTop() - 16;
+        }
+
+        @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() == 0 && insidePreview(event.x(), event.y())) {
+                draggingPreview = true;
+                return true;
+            }
+            return super.mouseClicked(event, doubleClick);
+        }
+
+        @Override
+        public boolean mouseReleased(MouseButtonEvent event) {
+            if (draggingPreview && event.button() == 0) {
+                draggingPreview = false;
+                return true;
+            }
+            return super.mouseReleased(event);
+        }
+
+        @Override
+        public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+            if (draggingPreview) {
+                previewYaw += deltaX * 0.012;
+                previewPitch = Math.max(-1.15, Math.min(1.15, previewPitch + deltaY * 0.012));
+                return true;
+            }
+            return super.mouseDragged(event, deltaX, deltaY);
+        }
+
+        @Override
+        public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+            if (insidePreview(mouseX, mouseY)) {
+                previewZoom = Math.max(0.55, Math.min(1.8, previewZoom + scrollY * 0.08));
+                return true;
+            }
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         }
 
         private void refresh() {
@@ -349,6 +394,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             }
             g.fill(x + 12, y + 10, x + 157, y + 34, 0xC80A0D1A);
             g.text(this.font, "✧  APERÇU EN DIRECT", x + 20, y + 18, 0xFF8EE6FF, true);
+            g.text(this.font, "Glisser : tourner  ·  Molette : zoom", x + w - this.font.width("Glisser : tourner  ·  Molette : zoom") - 12, y + 18, 0xFFB5C9E8, false);
 
             double radius = SIZES[sizeIndex];
             double tick = System.currentTimeMillis() / 50.0;
@@ -450,8 +496,15 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         }
 
         private void previewDust(GuiGraphicsExtractor g, int cx, int cy, int scale, double px, double py, double pz, int color, float size) {
-            int sx = cx + (int)Math.round((px - pz) * scale * 0.62);
-            int sy = cy - (int)Math.round(py * scale * 0.72) + (int)Math.round((px + pz) * scale * 0.22);
+            double zoomedScale = scale * previewZoom;
+            double cyaw = Math.cos(previewYaw), syaw = Math.sin(previewYaw);
+            double turnedX = px * cyaw - pz * syaw;
+            double turnedZ = px * syaw + pz * cyaw;
+            double cpitch = Math.cos(previewPitch), spitch = Math.sin(previewPitch);
+            double turnedY = py * cpitch - turnedZ * spitch;
+            turnedZ = py * spitch + turnedZ * cpitch;
+            int sx = cx + (int)Math.round((turnedX - turnedZ) * zoomedScale * 0.62);
+            int sy = cy - (int)Math.round(turnedY * zoomedScale * 0.72) + (int)Math.round((turnedX + turnedZ) * zoomedScale * 0.22);
             int dot = Math.max(1, Math.min(5, Math.round(size * 1.2f)));
             int glow = (color & 0x00FFFFFF) | 0x28000000;
             g.fill(sx - dot - 2, sy - dot - 2, sx + dot + 2, sy + dot + 2, glow);
