@@ -112,7 +112,13 @@ public final class EnergyBuilderMod implements ModInitializer {
                             return 0;
                         }
                         ServerPlayer p = c.getSource().getPlayerOrException();
-                        EnergyEffect e = new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY() + 0.15, p.getZ(),
+                        double px=p.getX(), py=p.getY()+0.15, pz=p.getZ();
+                        var hit=p.pick(64.0, 1.0f, false);
+                        if (hit instanceof net.minecraft.world.phys.BlockHitResult blockHit
+                                && blockHit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                            var location=blockHit.getLocation(); px=location.x; py=location.y; pz=location.z;
+                        }
+                        EnergyEffect e = new EnergyEffect(p.level().dimension().toString(), px, py, pz,
                             FloatArgument.getFloat(c,"radius"), shape,
                             FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
                         e.r2=FloatArgument.getFloat(c,"red2"); e.g2=FloatArgument.getFloat(c,"green2"); e.b2=FloatArgument.getFloat(c,"blue2");
@@ -140,7 +146,13 @@ public final class EnergyBuilderMod implements ModInitializer {
                             return 0;
                         }
                         ServerPlayer p = c.getSource().getPlayerOrException();
-                        EnergyEffect e = new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY() + 0.15, p.getZ(),
+                        double px=p.getX(), py=p.getY()+0.15, pz=p.getZ();
+                        var hit=p.pick(64.0, 1.0f, false);
+                        if (hit instanceof net.minecraft.world.phys.BlockHitResult blockHit
+                                && blockHit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                            var location=blockHit.getLocation(); px=location.x; py=location.y; pz=location.z;
+                        }
+                        EnergyEffect e = new EnergyEffect(p.level().dimension().toString(), px, py, pz,
                             FloatArgument.getFloat(c,"radius"), shape,
                             FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
                         e.r2=FloatArgument.getFloat(c,"red2"); e.g2=FloatArgument.getFloat(c,"green2"); e.b2=FloatArgument.getFloat(c,"blue2");
