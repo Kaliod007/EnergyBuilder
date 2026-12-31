@@ -141,6 +141,11 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 .bounds(x, y, width, height).build());
         }
 
+        private void refresh() {
+            this.clearWidgets();
+            this.init();
+        }
+
         private void handleCreateClick(double mx, double my, int top) {
             int x = controlsLeft(), w = controlsWidth();
             if (my < top + 64) {
