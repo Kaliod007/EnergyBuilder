@@ -179,6 +179,17 @@ public final class EnergyBuilderMod implements ModInitializer {
                         c.getSource().sendSuccess(() -> Component.literal("§aDeuxième couleur du dégradé : " + rgb(e.r2,e.g2,e.b2)), false);
                         return 1;
                     }))))
+                .then(Commands.literal("glow")
+                    .then(Commands.argument("id", IntegerArgumentType.integer(0))
+                    .then(Commands.argument("intensity", FloatArgumentType.floatArg(0.1f, 4.0f)).executes(c -> {
+                        EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
+                        if (e == null) return 0;
+                        remember();
+                        e.glow = FloatArgumentType.getFloat(c,"intensity");
+                        saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§bIntensité lumineuse visuelle réglée à " + e.glow), false);
+                        return 1;
+                    }))))
                 .then(Commands.literal("animate")
                     .then(Commands.argument("id", IntegerArgumentType.integer(0))
                     .then(Commands.argument("mode", StringArgumentType.word())
@@ -294,12 +305,20 @@ public final class EnergyBuilderMod implements ModInitializer {
     private static List<String> serializeEffects() { List<String> lines=new ArrayList<>(); for(EnergyEffect e:EFFECTS)lines.add(e.serialize());return lines; }
     private static List<EnergyEffect> parseEffects(List<String> lines) {
         List<EnergyEffect> parsed=new ArrayList<>();
-        for(String line:lines){if(line.isBlank())continue;String[] p=line.split("\\t",-1);if(p.length!=19)throw new IllegalArgumentException("Format de création non reconnu.");
+        for(String line:lines){
+            if(line.isBlank())continue;
+            String[] p=line.split("\\t",-1);
+            // Accept the first prototype's literal backslash-t separator and 9-field format.
+            if(p.length==1 && line.contains("\\\\t")) p=line.split("\\\\\\\\t",-1);
+            if(p.length!=9 && p.length!=19)throw new IllegalArgumentException("Format de création non reconnu.");
             EnergyEffect e=new EnergyEffect(p[0],Double.parseDouble(p[1]),Double.parseDouble(p[2]),Double.parseDouble(p[3]),
                 Float.parseFloat(p[4]),p[5],Float.parseFloat(p[6]),Float.parseFloat(p[7]),Float.parseFloat(p[8]));
-            e.r2=Float.parseFloat(p[9]);e.g2=Float.parseFloat(p[10]);e.b2=Float.parseFloat(p[11]);
-            e.rotX=Float.parseFloat(p[12]);e.rotY=Float.parseFloat(p[13]);e.rotZ=Float.parseFloat(p[14]);
-            e.mode=p[15];e.speed=Float.parseFloat(p[16]);e.glow=Float.parseFloat(p[17]);e.phase=Float.parseFloat(p[18]);parsed.add(e);
+            if(p.length==19){
+                e.r2=Float.parseFloat(p[9]);e.g2=Float.parseFloat(p[10]);e.b2=Float.parseFloat(p[11]);
+                e.rotX=Float.parseFloat(p[12]);e.rotY=Float.parseFloat(p[13]);e.rotZ=Float.parseFloat(p[14]);
+                e.mode=p[15];e.speed=Float.parseFloat(p[16]);e.glow=Float.parseFloat(p[17]);e.phase=Float.parseFloat(p[18]);
+            }
+            parsed.add(e);
         } return parsed;
     }
 
