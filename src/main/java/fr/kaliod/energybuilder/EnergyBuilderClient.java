@@ -155,7 +155,13 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
             if (event.button() == 0 && insidePreview(event.x(), event.y())) {
-                draggingPreview = true;
+                if (doubleClick) {
+                    previewYaw = -0.62;
+                    previewPitch = 0.08;
+                    previewZoom = 1.0;
+                } else {
+                    draggingPreview = true;
+                }
                 return true;
             }
             return super.mouseClicked(event, doubleClick);
@@ -460,8 +466,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                         case 6 -> { px = Math.cos(angle) * r; py = (t - 0.5) * 3.2; pz = Math.sin(angle) * r; }
                         case 7 -> { double phi = Math.acos(1 - 2 * t); px = Math.cos(angle) * Math.sin(phi) * r; py = Math.cos(phi) * r; pz = Math.sin(angle) * Math.sin(phi) * r; }
                         case 8 -> {
-                            int[][] edges = {{0,1},{1,2},{2,3},{3,0},{4,5},{5,6},{6,7},{7,4},{0,4},{1,5},{2,6},{3,7}};
-                            int[][] v = {{-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},{-1,-1,1},{1,-1,1},{1,1,1},{-1,1,1}};
+                            int[][] edges = {{0,1},{1,3},{3,2},{2,0},{4,5},{5,7},{7,6},{6,4},{0,4},{1,5},{2,6},{3,7}};
+                            int[][] v = {{-1,-1,-1},{1,-1,-1},{-1,1,-1},{1,1,-1},{-1,-1,1},{1,-1,1},{-1,1,1},{1,1,1}};
                             int edge = i / 4; double u = (i % 4) / 4.0; int[] a = v[edges[edge][0]], b = v[edges[edge][1]];
                             px = (a[0] + (b[0] - a[0]) * u) * r; py = (a[1] + (b[1] - a[1]) * u) * r; pz = (a[2] + (b[2] - a[2]) * u) * r;
                         }
