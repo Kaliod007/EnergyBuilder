@@ -8,6 +8,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -28,6 +31,7 @@ public final class EnergyBuilderMod implements ModInitializer {
     private static final List<EnergyEffect> EFFECTS = new ArrayList<>();
     private static final Deque<List<EnergyEffect>> UNDO = new ArrayDeque<>();
     private static final Deque<List<EnergyEffect>> REDO = new ArrayDeque<>();
+    private static final Map<UUID, Integer> SELECTED = new HashMap<>();
     private static Path saveFile;
     private static long animationTick;
 
@@ -221,6 +225,44 @@ public final class EnergyBuilderMod implements ModInitializer {
                     }
                     return EFFECTS.size();
                 }))
+                .then(Commands.literal("select").then(Commands.argument("id",IntegerArgumentType.integer(0)).executes(c -> {
+                    int id = IntegerArgumentType.getInteger(c,"id");
+                    if (id >= EFFECTS.size()) { c.getSource().sendFailure(Component.literal("ID invalide. Utilise /energybuilder list.")); return 0; }
+                    SELECTED.put(c.getSource().getPlayerOrException().getUUID(), id);
+                    c.getSource().sendSuccess(() -> Component.literal("§bCréation #" + id + " sélectionnée."), false);
+                    return 1;
+                })))
+                .then(Commands.literal("deselect").executes(c -> {
+                    SELECTED.remove(c.getSource().getPlayerOrException().getUUID());
+                    c.getSource().sendSuccess(() -> Component.literal("§7Sélection annulée."), false); return 1;
+                }))
+                .then(Commands.literal("selected").executes(c -> {
+                    EnergyEffect e = getSelected(c.getSource()); if (e == null) return 0;
+                    c.getSource().sendSuccess(() -> Component.literal("§bSélection : " + e.shape + " | rayon " + e.radius +
+                        " | position " + String.format(java.util.Locale.ROOT,"%.1f %.1f %.1f",e.x,e.y,e.z)), false); return 1;
+                }))
+                .then(Commands.literal("move-selected")
+                    .then(Commands.argument("dx",FloatArgumentType.floatArg(-128,128))
+                    .then(Commands.argument("dy",FloatArgumentType.floatArg(-128,128))
+                    .then(Commands.argument("dz",FloatArgumentType.floatArg(-128,128)).executes(c -> {
+                        EnergyEffect e = getSelected(c.getSource()); if (e == null) return 0;
+                        remember(); e.x += FloatArgumentType.getFloat(c,"dx"); e.y += FloatArgumentType.getFloat(c,"dy"); e.z += FloatArgumentType.getFloat(c,"dz");
+                        saveEffects(c.getSource().getServer()); c.getSource().sendSuccess(() -> Component.literal("§aSélection déplacée."), false); return 1;
+                    })))))
+                .then(Commands.literal("scale-selected")
+                    .then(Commands.argument("factor",FloatArgumentType.floatArg(0.1f,5)).executes(c -> {
+                        EnergyEffect e = getSelected(c.getSource()); if (e == null) return 0;
+                        remember(); e.radius = Math.min(64,e.radius*FloatArgumentType.getFloat(c,"factor")); saveEffects(c.getSource().getServer());
+                        c.getSource().sendSuccess(() -> Component.literal("§aTaille de la sélection modifiée."), false); return 1;
+                    })))
+                .then(Commands.literal("rotate-selected")
+                    .then(Commands.argument("x",FloatArgumentType.floatArg(-360,360))
+                    .then(Commands.argument("y",FloatArgumentType.floatArg(-360,360))
+                    .then(Commands.argument("z",FloatArgumentType.floatArg(-360,360)).executes(c -> {
+                        EnergyEffect e = getSelected(c.getSource()); if (e == null) return 0;
+                        remember(); e.rotX += FloatArgumentType.getFloat(c,"x"); e.rotY += FloatArgumentType.getFloat(c,"y"); e.rotZ += FloatArgumentType.getFloat(c,"z");
+                        saveEffects(c.getSource().getServer()); c.getSource().sendSuccess(() -> Component.literal("§aRotation de la sélection modifiée."), false); return 1;
+                    })))))
                 .then(Commands.literal("remove").then(Commands.argument("id",IntegerArgumentType.integer(0)).executes(c -> {
                     int id=IntegerArgumentType.getInteger(c,"id");
                     if(id>=EFFECTS.size()){c.getSource().sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return 0;}
@@ -274,7 +316,10 @@ public final class EnergyBuilderMod implements ModInitializer {
             +"§e/create <circle|spiral|sphere|helix> <rayon> <r> <g> <b> §7Créer\n"
             +"§e/preview <forme> <rayon> <r> <g> <b> §7Aperçu temporaire\n"
             +"§e/preset <portal|core|tunnel> §7Modèle prêt à l'emploi\n"
-            +"§e/list §7Lister | §e/remove <id> §7Supprimer\n"
+            +"§e/list §7Lister | §e/select <id> §7Sélectionner | §e/deselect §7Désélectionner\n"
+            +"§e/selected §7Détails | §e/remove <id> §7Supprimer\n"
+            +"§e/move-selected <dx> <dy> <dz> §7Déplacer la sélection\n"
+            +"§e/rotate-selected <x> <y> <z> §7Tourner | §e/scale-selected <facteur> §7Redimensionner\n"
             +"§e/move <id> <dx> <dy> <dz> §7Déplacer\n"
             +"§e/rotate <id> <x> <y> <z> §7Tourner | §e/scale <id> <facteur> §7Redimensionner\n"
             +"§e/gradient <id> <r> <g> <b> §7Deuxième couleur\n"
@@ -289,6 +334,14 @@ public final class EnergyBuilderMod implements ModInitializer {
     private static String rgb(float r,float g,float b) { return Math.round(r*255)+"/"+Math.round(g*255)+"/"+Math.round(b*255); }
     private static String safeName(String name) { return name.replaceAll("[^a-zA-Z0-9_-]","_"); }
     private static Path exportDir() { return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder").resolve("exports"); }
+
+    private static EnergyEffect getSelected(net.minecraft.commands.CommandSourceStack source) {
+        try {
+            int id = SELECTED.getOrDefault(source.getPlayerOrException().getUUID(), -1);
+            if (id < 0 || id >= EFFECTS.size()) { source.sendFailure(Component.literal("Aucune création sélectionnée. Utilise /energybuilder select <id>.")); return null; }
+            return EFFECTS.get(id);
+        } catch (Exception ex) { source.sendFailure(Component.literal("Cette commande doit être utilisée par un joueur.")); return null; }
+    }
 
     private static EnergyEffect getEffect(net.minecraft.commands.CommandSourceStack source,int id) {
         if(id<0 || id>=EFFECTS.size()){source.sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return null;}
@@ -329,7 +382,24 @@ public final class EnergyBuilderMod implements ModInitializer {
             var stack=player.getItemInHand(hand);
             if(!stack.is(net.minecraft.world.item.Items.BLAZE_ROD)||!stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)
                 ||!WAND_NAME.equals(stack.getHoverName().getString()))return net.minecraft.world.InteractionResult.PASS;
-            createPulse(sp);sp.sendSystemMessage(Component.literal("§aImpulsion Energy Builder !"));return net.minecraft.world.InteractionResult.SUCCESS;
+            if (hand != net.minecraft.world.InteractionHand.MAIN_HAND) return net.minecraft.world.InteractionResult.PASS;
+            int nearest = -1; double best = 64.0;
+            for (int i=0;i<EFFECTS.size();i++) {
+                EnergyEffect e = EFFECTS.get(i);
+                if (!e.dimension.equals(sp.level().dimension().toString())) continue;
+                double dx=e.x-sp.getX(), dy=e.y-(sp.getY()+sp.getEyeHeight()), dz=e.z-sp.getZ();
+                double d=dx*dx+dy*dy+dz*dz;
+                if(d<best){best=d;nearest=i;}
+            }
+            if(nearest>=0) {
+                SELECTED.put(sp.getUUID(),nearest);
+                EnergyEffect picked=EFFECTS.get(nearest);
+                sp.sendSystemMessage(Component.literal("§bEnergy Builder : création #"+nearest+" sélectionnée ("+picked.shape+")."));
+            } else {
+                createPulse(sp);
+                sp.sendSystemMessage(Component.literal("§aAucune création proche : impulsion énergétique !"));
+            }
+            return net.minecraft.world.InteractionResult.SUCCESS;
         });
     }
     private static void createPulse(ServerPlayer p) {
