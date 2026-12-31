@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -55,7 +56,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                     return 1;
                 }))
                 .then(Commands.literal("menu").executes(c -> {
-                    c.getSource().sendSuccess(() -> Component.literal(helpText()), false);
+                    sendMenu(c.getSource().getPlayerOrException());
                     return 1;
                 }))
                 .then(Commands.literal("wand").executes(c -> {
@@ -341,6 +342,18 @@ public final class EnergyBuilderMod implements ModInitializer {
         return Commands.argument("red", FloatArgumentType.floatArg(0,1))
             .then(Commands.argument("green", FloatArgumentType.floatArg(0,1))
             .then(Commands.argument("blue", FloatArgumentType.floatArg(0,1)).executes(action)));
+    }
+
+    private static void sendMenu(ServerPlayer player) {
+        player.sendSystemMessage(Component.literal("§6§lENERGY BUILDER §8— §7Menu rapide"));
+        player.sendSystemMessage(Component.literal("§e[Recevoir la baguette]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder wand"))));
+        player.sendSystemMessage(Component.literal("§e[Voir les créations]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder list"))));
+        player.sendSystemMessage(Component.literal("§b[Portail] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset portal")))
+            .append(Component.literal("§d[Réacteur] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset reactor"))))
+            .append(Component.literal("§a[Galerie de cristal] ").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset crystal"))))
+            .append(Component.literal("§e[Étoile]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder preset star")))));
+        player.sendSystemMessage(Component.literal("§7[Commandes détaillées]").withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand("/energybuilder help"))));
+        player.sendSystemMessage(Component.literal("§8Astuce : clic droit avec la baguette près d'un effet pour le sélectionner."));
     }
 
     private static String helpText() {
