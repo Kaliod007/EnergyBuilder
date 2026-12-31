@@ -36,6 +36,7 @@ public final class EnergyBuilderMod implements ModInitializer {
     private static final Deque<List<EnergyEffect>> UNDO = new ArrayDeque<>();
     private static final Deque<List<EnergyEffect>> REDO = new ArrayDeque<>();
     private static final Map<UUID, Integer> SELECTED = new HashMap<>();
+    private static final Map<UUID, EditSession> EDITING = new HashMap<>();
     private static Path saveFile;
     private static long animationTick;
 
@@ -44,7 +45,11 @@ public final class EnergyBuilderMod implements ModInitializer {
         registerCommands();
         registerWandUse();
         ServerLifecycleEvents.SERVER_STARTED.register(EnergyBuilderMod::loadEffects);
-        ServerLifecycleEvents.SERVER_STOPPING.register(EnergyBuilderMod::saveEffects);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            for (ServerPlayer player : server.getPlayerList().getPlayers())
+                if (EDITING.containsKey(player.getUUID())) exitEditMode(player);
+            saveEffects(server);
+        });
         ServerTickEvents.END_SERVER_TICK.register(EnergyBuilderMod::tickEffects);
         System.out.println("[EnergyBuilder] Builder tools registered.");
     }
@@ -557,31 +562,168 @@ public final class EnergyBuilderMod implements ModInitializer {
     }
 
     private void registerWandUse() {
-        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player,level,hand)->{
-            if(!(player instanceof ServerPlayer sp))return net.minecraft.world.InteractionResult.PASS;
-            var stack=player.getItemInHand(hand);
-            if(!stack.is(net.minecraft.world.item.Items.BLAZE_ROD)||!stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)
-                ||!WAND_NAME.equals(stack.getHoverName().getString()))return net.minecraft.world.InteractionResult.PASS;
-            if (hand != net.minecraft.world.InteractionHand.MAIN_HAND) return net.minecraft.world.InteractionResult.PASS;
-            int nearest = -1; double best = 64.0;
-            for (int i=0;i<EFFECTS.size();i++) {
-                EnergyEffect e = EFFECTS.get(i);
-                if (!e.dimension.equals(sp.level().dimension().toString())) continue;
-                double dx=e.x-sp.getX(), dy=e.y-(sp.getY()+sp.getEyeHeight()), dz=e.z-sp.getZ();
-                double d=dx*dx+dy*dy+dz*dz;
-                if(d<best){best=d;nearest=i;}
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
+            if (!(player instanceof ServerPlayer sp) || hand != net.minecraft.world.InteractionHand.MAIN_HAND)
+                return net.minecraft.world.InteractionResult.PASS;
+
+            var stack = sp.getItemInHand(hand);
+            EditSession session = EDITING.get(sp.getUUID());
+            if (isWand(stack)) {
+                if (session != null) {
+                    exitEditMode(sp);
+                    sp.sendSystemMessage(Component.literal("§7Mode édition fermé : hotbar restaurée."));
+                    return net.minecraft.world.InteractionResult.SUCCESS;
+                }
+
+                int nearest = -1;
+                double best = 64.0;
+                for (int i = 0; i < EFFECTS.size(); i++) {
+                    EnergyEffect effect = EFFECTS.get(i);
+                    if (!effect.dimension.equals(sp.level().dimension().toString())) continue;
+                    double dx = effect.x - sp.getX();
+                    double dy = effect.y - (sp.getY() + sp.getEyeHeight());
+                    double dz = effect.z - sp.getZ();
+                    double distance = dx * dx + dy * dy + dz * dz;
+                    if (distance < best) { best = distance; nearest = i; }
+                }
+
+                if (nearest >= 0) {
+                    SELECTED.put(sp.getUUID(), nearest);
+                    enterEditMode(sp);
+                    EnergyEffect picked = EFFECTS.get(nearest);
+                    sp.sendSystemMessage(Component.literal("§bCréation #" + nearest + " sélectionnée (" + picked.shape + ")."));
+                    sp.sendSystemMessage(Component.literal("§7Hotbar édition : clic droit sur un outil. La wand reste dans son slot pour restaurer l’inventaire."));
+                } else {
+                    createPulse(sp);
+                    sp.sendSystemMessage(Component.literal("§aAucune création proche : impulsion énergétique !"));
+                }
+                return net.minecraft.world.InteractionResult.SUCCESS;
             }
-            if(nearest>=0) {
-                SELECTED.put(sp.getUUID(),nearest);
-                EnergyEffect picked=EFFECTS.get(nearest);
-                sp.sendSystemMessage(Component.literal("§bEnergy Builder : création #"+nearest+" sélectionnée ("+picked.shape+")."));
-            } else {
-                createPulse(sp);
-                sp.sendSystemMessage(Component.literal("§aAucune création proche : impulsion énergétique !"));
+
+            if (session != null) {
+                int slot = sp.getInventory().selected;
+                int tool = slot < session.wandSlot ? slot : slot - 1;
+                if (tool >= 0 && tool < 8) applyEditTool(sp, session, tool);
+                return net.minecraft.world.InteractionResult.SUCCESS;
             }
-            return net.minecraft.world.InteractionResult.SUCCESS;
+            return net.minecraft.world.InteractionResult.PASS;
+        });
+
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            if (EDITING.containsKey(handler.player.getUUID())) exitEditMode(handler.player);
         });
     }
+
+    private static boolean isWand(net.minecraft.world.item.ItemStack stack) {
+        return stack.is(net.minecraft.world.item.Items.BLAZE_ROD)
+            && stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)
+            && WAND_NAME.equals(stack.getHoverName().getString());
+    }
+
+    private static void enterEditMode(ServerPlayer player) {
+        var inventory = player.getInventory();
+        int wandSlot = inventory.selected;
+        net.minecraft.world.item.ItemStack[] original = new net.minecraft.world.item.ItemStack[9];
+        for (int i = 0; i < 9; i++) original[i] = inventory.getItem(i).copy();
+        EditSession session = new EditSession(original, wandSlot, inventory.selected);
+        EDITING.put(player.getUUID(), session);
+
+        net.minecraft.world.item.Item item;
+        String[] labels = {
+            "Tourner −15°", "Tourner +15°", "Monter", "Descendre",
+            "Agrandir", "Réduire", "Changer axe", "Supprimer l’effet"
+        };
+        net.minecraft.world.item.Item[] icons = {
+            net.minecraft.world.item.Items.CLOCK, net.minecraft.world.item.Items.CLOCK,
+            net.minecraft.world.item.Items.ARROW, net.minecraft.world.item.Items.ARROW,
+            net.minecraft.world.item.Items.SLIME_BALL, net.minecraft.world.item.Items.MAGMA_CREAM,
+            net.minecraft.world.item.Items.COMPASS, net.minecraft.world.item.Items.BARRIER
+        };
+        int tool = 0, firstToolSlot = -1;
+        for (int slot = 0; slot < 9; slot++) {
+            if (slot == wandSlot) continue;
+            if (firstToolSlot < 0) firstToolSlot = slot;
+            inventory.setItem(slot, namedEditTool(icons[tool], labels[tool]));
+            tool++;
+        }
+        if (firstToolSlot >= 0) inventory.selected = firstToolSlot;
+        inventory.setChanged();
+        player.inventoryMenu.broadcastChanges();
+    }
+
+    private static net.minecraft.world.item.ItemStack namedEditTool(net.minecraft.world.item.Item item, String name) {
+        net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(item);
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("§b" + name));
+        return stack;
+    }
+
+    private static void exitEditMode(ServerPlayer player) {
+        EditSession session = EDITING.remove(player.getUUID());
+        if (session == null) return;
+        var inventory = player.getInventory();
+        for (int i = 0; i < 9; i++) inventory.setItem(i, session.originalItems[i].copy());
+        inventory.selected = session.originalSelectedSlot;
+        inventory.setChanged();
+        player.inventoryMenu.broadcastChanges();
+    }
+
+    private static void applyEditTool(ServerPlayer player, EditSession session, int tool) {
+        int id = SELECTED.getOrDefault(player.getUUID(), -1);
+        if (id < 0 || id >= EFFECTS.size()) {
+            player.displayClientMessage(Component.literal("§cAucune création sélectionnée."), true);
+            return;
+        }
+
+        if (tool == 6) {
+            session.rotationAxis = (session.rotationAxis + 1) % 3;
+            String axis = session.rotationAxis == 0 ? "X" : session.rotationAxis == 1 ? "Y" : "Z";
+            player.displayClientMessage(Component.literal("§bAxe de rotation : " + axis), true);
+            return;
+        }
+        if (tool == 7) {
+            remember();
+            removeEffectAt(player.getServer(), id);
+            saveEffects(player.getServer());
+            exitEditMode(player);
+            player.displayClientMessage(Component.literal("§cEffet supprimé · inventaire restauré."), true);
+            return;
+        }
+
+        EnergyEffect effect = EFFECTS.get(id);
+        remember();
+        String message;
+        switch (tool) {
+            case 0 -> { rotateEffect(effect, session.rotationAxis, -15.0f); message = "Rotation −15°"; }
+            case 1 -> { rotateEffect(effect, session.rotationAxis, 15.0f); message = "Rotation +15°"; }
+            case 2 -> { effect.y += 0.25; message = "Déplacé vers le haut"; }
+            case 3 -> { effect.y -= 0.25; message = "Déplacé vers le bas"; }
+            case 4 -> { effect.radius = Math.min(64.0f, effect.radius * 1.1f); message = "Taille +10 %"; }
+            case 5 -> { effect.radius = Math.max(0.25f, effect.radius / 1.1f); message = "Taille −10 %"; }
+            default -> { return; }
+        }
+        saveEffects(player.getServer());
+        player.displayClientMessage(Component.literal("§a" + message + " · axe " + (session.rotationAxis == 0 ? "X" : session.rotationAxis == 1 ? "Y" : "Z")), true);
+    }
+
+    private static void rotateEffect(EnergyEffect effect, int axis, float degrees) {
+        if (axis == 0) effect.rotX += degrees;
+        else if (axis == 1) effect.rotY += degrees;
+        else effect.rotZ += degrees;
+    }
+
+    private static final class EditSession {
+        private final net.minecraft.world.item.ItemStack[] originalItems;
+        private final int wandSlot;
+        private final int originalSelectedSlot;
+        private int rotationAxis = 1;
+
+        private EditSession(net.minecraft.world.item.ItemStack[] originalItems, int wandSlot, int originalSelectedSlot) {
+            this.originalItems = originalItems;
+            this.wandSlot = wandSlot;
+            this.originalSelectedSlot = originalSelectedSlot;
+        }
+    }
+
     private static void createPulse(ServerPlayer p) {
         ServerLevel level=p.level();DustParticleOptions dust=new DustParticleOptions(0x26BFFF,1.8f);
         for(int i=0;i<64;i++){double a=Math.PI*2*i/64;level.sendParticles(dust,p.getX()+Math.cos(a)*1.6,p.getY()+1,p.getZ()+Math.sin(a)*1.6,1,0,0,0,0);}
