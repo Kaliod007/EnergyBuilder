@@ -174,8 +174,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-            super.extractRenderState(graphics, mouseX, mouseY, delta);
+        public void extractRenderState(GuiGraphicsExtractor graphics) {
+            super.extractRenderState(graphics);
             graphics.text(this.font, "Choisis un style, ajuste-le, puis prévisualise ou place-le.", (this.width - 320) / 2,
                 Math.max(10, (this.height - 230) / 2 - 18), 0xFFE0E7FF, true);
             graphics.text(this.font, "Touche d’ouverture : G (modifiable dans Options > Contrôles).",
