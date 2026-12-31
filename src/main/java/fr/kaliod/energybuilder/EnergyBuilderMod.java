@@ -72,7 +72,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                     .then(rgbArguments(c -> {
                         String shape = StringArgumentType.getString(c, "shape").toLowerCase();
                         if (!validShape(shape)) {
-                            c.getSource().sendFailure(Component.literal("Forme inconnue. Formes : circle, spiral, sphere, helix."));
+                            c.getSource().sendFailure(Component.literal("Forme inconnue. Formes : circle, spiral, sphere, helix, double_helix, cube, star."));
                             return 0;
                         }
                         float radius = FloatArgumentType.getFloat(c, "radius");
@@ -201,7 +201,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                         EnergyEffect e = getEffect(c.getSource(), IntegerArgumentType.getInteger(c,"id"));
                         String mode = StringArgumentType.getString(c,"mode").toLowerCase();
                         if (e == null) return 0;
-                        if (!List.of("rotate","pulse","wave","static").contains(mode)) {
+                        if (!List.of("rotate","orbit","pulse","breathe","wave","flicker","static").contains(mode)) {
                             c.getSource().sendFailure(Component.literal("Modes : rotate, pulse, wave, static."));
                             return 0;
                         }
@@ -294,12 +294,12 @@ public final class EnergyBuilderMod implements ModInitializer {
                 })))
                 .then(Commands.literal("undo").executes(c -> {
                     if(UNDO.isEmpty()){c.getSource().sendFailure(Component.literal("Rien à annuler."));return 0;}
-                    REDO.push(copyEffects()); restore(UNDO.pop()); saveEffects(c.getSource().getServer());
+                    REDO.push(copyEffects()); restore(UNDO.pop()); SELECTED.clear(); saveEffects(c.getSource().getServer());
                     c.getSource().sendSuccess(() -> Component.literal("§eDernière action annulée."),false); return 1;
                 }))
                 .then(Commands.literal("redo").executes(c -> {
                     if(REDO.isEmpty()){c.getSource().sendFailure(Component.literal("Rien à rétablir."));return 0;}
-                    UNDO.push(copyEffects()); restore(REDO.pop()); saveEffects(c.getSource().getServer());
+                    UNDO.push(copyEffects()); restore(REDO.pop()); SELECTED.clear(); saveEffects(c.getSource().getServer());
                     c.getSource().sendSuccess(() -> Component.literal("§eAction rétablie."),false); return 1;
                 }))
                 .then(Commands.literal("export").then(Commands.argument("name",StringArgumentType.word()).executes(c -> {
@@ -320,7 +320,7 @@ public final class EnergyBuilderMod implements ModInitializer {
                     } catch(Exception ex){c.getSource().sendFailure(Component.literal("Échec import : "+ex.getMessage()));return 0;}
                 })))
                 .then(Commands.literal("clear").executes(c -> {
-                    remember(); EFFECTS.clear(); saveEffects(c.getSource().getServer());
+                    remember(); EFFECTS.clear(); SELECTED.clear(); saveEffects(c.getSource().getServer());
                     c.getSource().sendSuccess(() -> Component.literal("§cToutes les créations ont été supprimées."),false); return 1;
                 }))
             )
@@ -336,7 +336,7 @@ public final class EnergyBuilderMod implements ModInitializer {
 
     private static String helpText() {
         return "§6§lENERGY BUILDER\n"
-            +"§e/create <circle|spiral|sphere|helix> <rayon> <r> <g> <b> §7Créer\n"
+            +"§e/create <circle|spiral|sphere|helix|double_helix|cube|star> <rayon> <r> <g> <b> §7Créer\n"
             +"§e/preview <forme> <rayon> <r> <g> <b> §7Aperçu temporaire\n"
             +"§e/preset <portal|core|tunnel> §7Modèle prêt à l'emploi\n"
             +"§e/list §7Lister | §e/select <id> §7Sélectionner | §e/deselect §7Désélectionner\n"
@@ -345,11 +345,12 @@ public final class EnergyBuilderMod implements ModInitializer {
             +"§e/rotate-selected <x> <y> <z> §7Tourner | §e/scale-selected <facteur> §7Redimensionner\n"
             +"§e/gradient-selected <r> <g> <b> §7Dégradé\n"
             +"§e/glow-selected <intensité> §7Intensité | §e/animate-selected <mode> <vitesse> §7Animation\n"
+            +"§7Modes : rotate, orbit, pulse, breathe, wave, flicker, static.\n"
             +"§e/move <id> <dx> <dy> <dz> §7Déplacer\n"
             +"§e/rotate <id> <x> <y> <z> §7Tourner | §e/scale <id> <facteur> §7Redimensionner\n"
             +"§e/gradient <id> <r> <g> <b> §7Deuxième couleur\n"
             +"§e/glow <id> <intensité> §7Intensité visuelle\n"
-            +"§e/animate <id> <rotate|pulse|wave|static> <vitesse> §7Animation\n"
+            +"§e/animate <id> <rotate|orbit|pulse|breathe|wave|flicker|static> <vitesse> §7Animation\n"
             +"§e/undo §7Annuler | §e/redo §7Rétablir\n"
             +"§e/export <nom> §7Exporter | §e/import <nom> §7Importer\n"
             +"§7RGB entre 0 et 1. Les exports sont dans config/energybuilder/exports.";
@@ -433,19 +434,25 @@ public final class EnergyBuilderMod implements ModInitializer {
     }
 
     private static void renderEffect(ServerLevel level,EnergyEffect e,long tick,boolean preview) {
-        int points=e.shape.equals("sphere")?90:(e.shape.equals("spiral")||e.shape.equals("helix")?64:48);
+        int points=e.shape.equals("sphere")?120:(e.shape.equals("star")?80:(e.shape.equals("cube")?48:(e.shape.equals("double_helix")?72:(e.shape.equals("spiral")||e.shape.equals("helix")?80:64))));
         double time=tick*0.025*e.speed;
-        double pulse=e.mode.equals("pulse")?1.0+0.12*Math.sin(tick*0.08*e.speed):1.0;
-        for(int i=0;i<points;i++){
-            double t=(double)i/points,angle=Math.PI*2*t+ (e.mode.equals("rotate")?time:0);
+        double pulse=(e.mode.equals("pulse")||e.mode.equals("breathe"))?1.0+(e.mode.equals("breathe")?0.2:0.12)*Math.sin(tick*0.08*e.speed):1.0;
+        int strands=e.shape.equals("double_helix")?2:1;
+        for(int strand=0;strand<strands;strand++) for(int i=0;i<points;i++){
+            double t=(double)i/points,phase=strand*Math.PI;
+            double angle=Math.PI*2*t+((e.mode.equals("rotate")||e.mode.equals("orbit"))?time:0);
             double radius=e.radius*pulse;
             double lx,ly,lz;
             switch(e.shape){
-                case "spiral" -> {lx=Math.cos(angle)*radius;ly=(t-0.5)*3.2;lz=Math.sin(angle)*radius;}
-                case "helix" -> {lx=Math.cos(angle*2)*radius;ly=(t-0.5)*4.0;lz=Math.sin(angle*2)*radius;}
+                case "spiral" -> {lx=Math.cos(angle+phase)*radius;ly=(t-0.5)*3.2;lz=Math.sin(angle+phase)*radius;}
+                case "helix", "double_helix" -> {lx=Math.cos(angle*2+phase)*radius;ly=(t-0.5)*4.0;lz=Math.sin(angle*2+phase)*radius;}
                 case "sphere" -> {double phi=Math.acos(1-2*t);lx=Math.cos(angle)*Math.sin(phi)*radius;ly=Math.cos(phi)*radius;lz=Math.sin(angle)*Math.sin(phi)*radius;}
-                default -> {lx=Math.cos(angle)*radius;ly=e.mode.equals("wave")?Math.sin(angle*2+time)*0.22:0;lz=Math.sin(angle)*radius;}
+                case "cube" -> {int edge=i/4;double u=(i%4)/4.0;int[][] edges={{0,1},{1,3},{3,2},{2,0},{4,5},{5,7},{7,6},{6,4},{0,4},{1,5},{2,6},{3,7}};double[][] v={{-1,-1,-1},{1,-1,-1},{-1,1,-1},{1,1,-1},{-1,-1,1},{1,-1,1},{-1,1,1},{1,1,1}};double[] a=v[edges[edge][0]],b=v[edges[edge][1]];lx=(a[0]+(b[0]-a[0])*u)*radius;ly=(a[1]+(b[1]-a[1])*u)*radius;lz=(a[2]+(b[2]-a[2])*u)*radius;}
+                case "star" -> {int vertex=i/8;double u=(i%8)/8.0;double a=-Math.PI/2+vertex*Math.PI/5,b=-Math.PI/2+(vertex+1)*Math.PI/5;double ra=vertex%2==0?radius:radius*0.42,rb=(vertex+1)%2==0?radius:radius*0.42;lx=Math.cos(a)*ra*(1-u)+Math.cos(b)*rb*u;lz=Math.sin(a)*ra*(1-u)+Math.sin(b)*rb*u;ly=0;}
+                default -> {lx=Math.cos(angle+phase)*radius;ly=0;lz=Math.sin(angle+phase)*radius;}
             }
+            if(e.mode.equals("wave")) ly+=Math.sin(angle*2+time)*0.22;
+            if(e.mode.equals("flicker") && Math.sin(tick*0.31+i*12.9898+strand*3.1)<-0.25) continue;
             double rx=Math.toRadians(e.rotX),ry=Math.toRadians(e.rotY),rz=Math.toRadians(e.rotZ);
             double y1=ly*Math.cos(rx)-lz*Math.sin(rx),z1=ly*Math.sin(rx)+lz*Math.cos(rx);
             double x2=lx*Math.cos(ry)+z1*Math.sin(ry),z2=-lx*Math.sin(ry)+z1*Math.cos(ry);
