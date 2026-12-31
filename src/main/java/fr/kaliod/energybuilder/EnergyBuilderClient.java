@@ -32,9 +32,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (OPEN.consumeClick() || OPEN_FALLBACK.consumeClick()) {
-                if (client.player != null && !(client.screen instanceof BuilderScreen)) {
-                    client.gui.setScreen(new BuilderScreen());
-                }
+                if (client.player != null) client.gui.setScreen(new BuilderScreen());
             }
         });
     }
@@ -186,12 +184,6 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 refresh();
                 return;
             }
-            boolean commandAvailable = this.minecraft.getConnection().getCommands().getRoot().getChild("energybuilder") != null;
-            if (!commandAvailable) {
-                statusMessage = "Commande absente : mod serveur et permission admin requis.";
-                refresh();
-                return;
-            }
             float[] a = COLORS[colorIndex];
             String command = String.format(java.util.Locale.ROOT,
                 "energybuilder %s %s %.2f %.2f %.2f %.2f %.2f %.2f %s %.1f %.1f",
@@ -199,8 +191,8 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                 a[0], a[1], a[2], red2, green2, blue2, MODES.get(modeIndex), speedStep / 10.0, glowStep / 10.0);
             this.minecraft.getConnection().sendCommand(command);
             statusMessage = preview
-                ? "Aperçu envoyé. Il reste affiché quelques instants ; ajuste puis reclique."
-                : "Placement envoyé à " + SHAPES.get(shapeIndex) + " — garde le menu ouvert pour continuer.";
+                ? "Aperçu envoyé. Si rien ne s’affiche, vérifie le mod serveur et tes droits admin."
+                : "Placement envoyé à " + SHAPES.get(shapeIndex) + ". Vérifie la confirmation dans le chat.";
             refresh();
         }
 
