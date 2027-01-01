@@ -45,7 +45,6 @@ public final class EnergyBuilderMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        EnergyBuilderParticles.register();
         PayloadTypeRegistry.clientboundPlay().register(EffectsDotsPayload.TYPE, EffectsDotsPayload.CODEC);
         registerCommands();
         registerWandUse();
