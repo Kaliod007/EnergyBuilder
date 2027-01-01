@@ -19,6 +19,8 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
@@ -39,9 +41,12 @@ public final class EnergyBuilderMod implements ModInitializer {
     private static final Map<UUID, EditSession> EDITING = new HashMap<>();
     private static Path saveFile;
     private static long animationTick;
+    private static List<EffectDot> dotCollector;
 
     @Override
     public void onInitialize() {
+        EnergyBuilderParticles.register();
+        PayloadTypeRegistry.clientboundPlay().register(EffectsDotsPayload.TYPE, EffectsDotsPayload.CODEC);
         registerCommands();
         registerWandUse();
         ServerLifecycleEvents.SERVER_STARTED.register(EnergyBuilderMod::loadEffects);
@@ -804,9 +809,9 @@ public final class EnergyBuilderMod implements ModInitializer {
             float blend=(float)t;
             int color=blendColor(e.red,e.green,e.blue,e.r2,e.g2,e.b2,blend);
             float size=preview?1.35f:e.glow;
-            level.sendParticles(new DustParticleOptions(color,size),e.x+x3,e.y+y3,e.z+z2,1,0,0,0,0);
+            emitDust(level, color, size, e.x+x3, e.y+y3, e.z+z2);
             if(!preview && e.glow>1.0f && i%3==0)
-                level.sendParticles(new DustParticleOptions(color,Math.min(4.0f,e.glow+0.7f)),e.x+x3,e.y+y3,e.z+z2,1,0,0,0,0);
+                emitDust(level, color, Math.min(4.0f,e.glow+0.7f), e.x+x3, e.y+y3, e.z+z2);
         }
     }
     private static void renderColumn(ServerLevel level, EnergyEffect e, long tick, boolean preview) {
@@ -867,7 +872,19 @@ public final class EnergyBuilderMod implements ModInitializer {
     }
 
     private static void emitDust(ServerLevel level, int color, float size, double x, double y, double z) {
-        level.sendParticles(new DustParticleOptions(color, size), x, y, z, 1, 0, 0, 0, 0);
+        if (dotCollector != null) dotCollector.add(new EffectDot(x, y, z, color, size));
+        else level.sendParticles(new DustParticleOptions(color, size), x, y, z, 1, 0, 0, 0, 0);
+    }
+
+    private record EffectDot(double x, double y, double z, int color, float size) {}
+
+    private static String encodeDots(String dimension, List<EffectDot> dots) {
+        StringBuilder out = new StringBuilder(dimension).append('\n');
+        for (EffectDot dot : dots) {
+            out.append(dot.x).append(',').append(dot.y).append(',').append(dot.z).append(',')
+                .append(dot.color).append(',').append(dot.size).append(';');
+        }
+        return out.toString();
     }
 
     private static int blendColor(float r1,float g1,float b1,float r2,float g2,float b2,float t) {
@@ -875,17 +892,31 @@ public final class EnergyBuilderMod implements ModInitializer {
         return (r<<16)|(g<<8)|b;
     }
     private static void tickEffects(MinecraftServer server) {
-        // Remove legacy display entities from earlier builds as their chunks are loaded.
         for (EnergyEffect effect : EFFECTS)
             if (!effect.displayIds.isEmpty()) removePresetDisplays(server, effect);
-        animationTick++;if(animationTick%4!=0)return;
-        for(ServerLevel level:server.getAllLevels()){String dim=level.dimension().toString();
-            for(EnergyEffect e:EFFECTS) {
-                if (!e.dimension.equals(dim)) continue;
-                // Particle sprites linger on clients. Brief emission bursts with longer gaps make flicker read as a real blink.
-                if (e.mode.equals("flicker") && animationTick % 32 >= 12) continue;
-                if (!e.mode.equals("static")) renderEffect(level,e,animationTick,false);
-                else if(animationTick%20==0) renderEffect(level,e,animationTick,false);
+        animationTick++;
+        if (animationTick % 4 != 0) return;
+
+        for (ServerLevel level : server.getAllLevels()) {
+            String dimension = level.dimension().toString();
+            List<EffectDot> dots = new ArrayList<>();
+            dotCollector = dots;
+            try {
+                for (EnergyEffect effect : EFFECTS) {
+                    if (!effect.dimension.equals(dimension)) continue;
+                    if (effect.mode.equals("flicker") && animationTick % 32 >= 12) continue;
+                    if (!effect.mode.equals("static")) renderEffect(level, effect, animationTick, false);
+                    else if (animationTick % 20 == 0) renderEffect(level, effect, animationTick, false);
+                }
+            } finally {
+                dotCollector = null;
+            }
+            if (!dots.isEmpty()) {
+                EffectsDotsPayload payload = new EffectsDotsPayload(encodeDots(dimension, dots));
+                for (ServerPlayer player : level.players()) {
+                    if (ServerPlayNetworking.canSend(player, EffectsDotsPayload.TYPE))
+                        ServerPlayNetworking.send(player, payload);
+                }
             }
         }
     }
