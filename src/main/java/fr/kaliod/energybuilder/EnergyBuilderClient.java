@@ -36,7 +36,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
             Minecraft client = context.client();
             if (client.level == null || client.player == null) return;
             String data = payload.data();
-            int newline = data.indexOf('\\n');
+            int newline = data.indexOf('\n');
             if (newline < 0 || !client.level.dimension().toString().equals(data.substring(0, newline))) return;
 
             double maxDistance = client.options.getEffectiveRenderDistance() * 16.0;
