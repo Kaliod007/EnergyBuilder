@@ -10,7 +10,7 @@ public record EffectsDotsPayload(String data) implements CustomPacketPayload {
     public static final Type<EffectsDotsPayload> TYPE = new Type<>(
         Identifier.fromNamespaceAndPath("energybuilder", "effect_dots"));
     public static final StreamCodec<RegistryFriendlyByteBuf, EffectsDotsPayload> CODEC =
-        StreamCodec.composite(ByteBufCodecs.STRING_UTF8, EffectsDotsPayload::data, EffectsDotsPayload::new);
+        StreamCodec.composite(ByteBufCodecs.stringUtf8(900_000), EffectsDotsPayload::data, EffectsDotsPayload::new);
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
