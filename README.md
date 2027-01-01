@@ -1,11 +1,11 @@
 # Energy Builder
 
-Server-side Fabric mod for Minecraft **26.4.1** (Java 25).
+Fabric mod for Minecraft **26.4.1** (Java 25), with a client builder screen and server-side effect storage.
 
 ## Current features
 
 - Admin-only commands and builder wand; right-click near a saved effect to select it.
-- Shapes: circle, spiral, sphere, helix, double helix, cube and star.
+- Shapes: neon column, hologram column, layered energy core, circle, spiral, sphere, helix, double helix, cube and star.
 - One-shot preview before saving.
 - RGB gradients with two endpoint colors.
 - Animation modes: rotate, orbit, pulse, breathe, wave, flicker and static.
@@ -17,7 +17,7 @@ Server-side Fabric mod for Minecraft **26.4.1** (Java 25).
 
 ## Quick start
 
-Run `/energybuilder menu` for the clickable chat menu. It includes quick actions for the wand, saved effects and presets.
+Press **G** in a world to open the guided effect builder. Pick a style, adjust shape, size, colors, animation and glow, aim at a block, then preview or place the effect there. The key can be changed in Options > Controls. `/energybuilder menu` remains available as a chat menu.
 
 Examples:
 
@@ -38,7 +38,7 @@ RGB values range from 0 to 1. Export files are stored in `config/energybuilder/e
 
 ## Interface and limitations
 
-The interface is a clickable server-side chat menu. A fully custom graphical screen with its own window and buttons requires a client-side component and is not included in this server-only version.
+The graphical builder is client-side and sends the selected settings to the server. Install Energy Builder on both client and server to use the screen. The server stores effects, and `/energybuilder menu` remains available for command-based use.
 
 Glow uses larger/brighter-looking particles, not actual world light sources. Preview displays a temporary particle snapshot and does not save the effect.
 
@@ -46,4 +46,4 @@ Glow uses larger/brighter-looking particles, not actual world light sources. Pre
 
 GitHub Actions builds the JAR with Java 25. Open the latest successful workflow run and download its artifact ZIP, then extract the JAR into the server's `mods` folder.
 
-A successful CI build confirms compilation only. A live Minecraft server test is still required to validate gameplay, effects, saving and performance.
+The builder screen includes nine starter styles, editable shape, size, two-color gradient, animation, speed and glow controls, plus one locally saved custom preset slot. The new column styles use denser layered particles to create a central beam, hologram outline or animated energy core. A successful CI build confirms compilation only. A live Minecraft server test is still required to validate gameplay, effects, saving and performance.

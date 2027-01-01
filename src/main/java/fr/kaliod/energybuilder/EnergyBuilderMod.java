@@ -19,9 +19,12 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Display;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -35,15 +38,22 @@ public final class EnergyBuilderMod implements ModInitializer {
     private static final Deque<List<EnergyEffect>> UNDO = new ArrayDeque<>();
     private static final Deque<List<EnergyEffect>> REDO = new ArrayDeque<>();
     private static final Map<UUID, Integer> SELECTED = new HashMap<>();
+    private static final Map<UUID, EditSession> EDITING = new HashMap<>();
     private static Path saveFile;
     private static long animationTick;
+    private static List<EffectDot> dotCollector;
 
     @Override
     public void onInitialize() {
+        PayloadTypeRegistry.clientboundPlay().register(EffectsDotsPayload.TYPE, EffectsDotsPayload.CODEC);
         registerCommands();
         registerWandUse();
         ServerLifecycleEvents.SERVER_STARTED.register(EnergyBuilderMod::loadEffects);
-        ServerLifecycleEvents.SERVER_STOPPING.register(EnergyBuilderMod::saveEffects);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            for (ServerPlayer player : server.getPlayerList().getPlayers())
+                if (EDITING.containsKey(player.getUUID())) exitEditMode(player);
+            saveEffects(server);
+        });
         ServerTickEvents.END_SERVER_TICK.register(EnergyBuilderMod::tickEffects);
         System.out.println("[EnergyBuilder] Builder tools registered.");
     }
@@ -65,7 +75,13 @@ public final class EnergyBuilderMod implements ModInitializer {
                     return 1;
                 }))
                 .then(Commands.literal("wand").executes(c -> {
-                    ServerPlayer player = c.getSource().getPlayerOrException();
+                    ServerPlayer player;
+        try {
+            player = c.getSource().getPlayerOrException();
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException ex) {
+            c.getSource().sendFailure(Component.literal("Cette commande doit être exécutée par un joueur."));
+            return 0;
+        }
                     var wand = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BLAZE_ROD);
                     wand.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal(WAND_NAME));
                     player.getInventory().add(wand);
@@ -86,13 +102,54 @@ public final class EnergyBuilderMod implements ModInitializer {
                         float g = FloatArgument.getFloat(c, "green");
                         float b = FloatArgument.getFloat(c, "blue");
                         ServerPlayer p = c.getSource().getPlayerOrException();
+                        var center = targetBlockCenter(p);
+                        if (center == null) {
+                            c.getSource().sendFailure(Component.literal("Vise un bloc pour placer l’effet au centre."));
+                            return 0;
+                        }
                         remember();
-                        EFFECTS.add(new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY() + 0.15,
-                            p.getZ(), radius, shape, r, g, b));
+                        EFFECTS.add(new EnergyEffect(p.level().dimension().toString(), center.x, center.y,
+                            center.z, radius, shape, r, g, b));
                         saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§aCréation " + shape + " enregistrée. RGB " + rgb(r,g,b)), false);
                         return 1;
                     })))))
+                .then(customCreateCommand("custom-create", false))
+                .then(customCreateCommand("custom-create-centered", true))
+                .then(Commands.literal("custom-preview")
+                    .then(Commands.argument("shape", StringArgument.word())
+                    .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
+                    .then(Commands.argument("red", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("green", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("blue", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("red2", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("green2", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("blue2", FloatArgument.floatArg(0,1))
+                    .then(Commands.argument("mode", StringArgument.word())
+                    .then(Commands.argument("speed", FloatArgument.floatArg(-5,5))
+                    .then(Commands.argument("glow", FloatArgument.floatArg(0.1f,4.0f)).executes(c -> {
+                        String shape = StringArgument.getString(c, "shape").toLowerCase();
+                        String mode = StringArgument.getString(c, "mode").toLowerCase();
+                        if (!validShape(shape) || !List.of("rotate","orbit","pulse","breathe","wave","flicker","static").contains(mode)) {
+                            c.getSource().sendFailure(Component.literal("Forme ou animation inconnue."));
+                            return 0;
+                        }
+                        ServerPlayer p = c.getSource().getPlayerOrException();
+                        var center = targetBlockCenter(p);
+                        if (center == null) {
+                            c.getSource().sendFailure(Component.literal("Vise un bloc pour placer l’effet au centre."));
+                            return 0;
+                        }
+                        double px = center.x, py = center.y, pz = center.z;
+                        EnergyEffect e = new EnergyEffect(p.level().dimension().toString(), px, py, pz,
+                            FloatArgument.getFloat(c,"radius"), shape,
+                            FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
+                        e.r2=FloatArgument.getFloat(c,"red2"); e.g2=FloatArgument.getFloat(c,"green2"); e.b2=FloatArgument.getFloat(c,"blue2");
+                        e.mode=mode; e.speed=FloatArgument.getFloat(c,"speed"); e.glow=FloatArgument.getFloat(c,"glow");
+                        renderEffect((ServerLevel)p.level(), e, animationTick, true);
+                        c.getSource().sendSuccess(() -> Component.literal("§aEffet personnalisé placé : " + shape + " / " + mode), false);
+                        return 1;
+                    })))))))))))))
                 .then(Commands.literal("preview")
                     .then(Commands.argument("shape", StringArgument.word())
                     .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
@@ -103,8 +160,13 @@ public final class EnergyBuilderMod implements ModInitializer {
                             return 0;
                         }
                         ServerPlayer p = c.getSource().getPlayerOrException();
-                        EnergyEffect sample = new EnergyEffect(p.level().dimension().toString(), p.getX(), p.getY()+0.15,
-                            p.getZ(), FloatArgument.getFloat(c,"radius"), shape,
+                        var center = targetBlockCenter(p);
+                        if (center == null) {
+                            c.getSource().sendFailure(Component.literal("Vise un bloc pour afficher l’aperçu au centre."));
+                            return 0;
+                        }
+                        EnergyEffect sample = new EnergyEffect(p.level().dimension().toString(), center.x, center.y,
+                            center.z, FloatArgument.getFloat(c,"radius"), shape,
                             FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
                         renderEffect((ServerLevel)p.level(), sample, animationTick, true);
                         c.getSource().sendSuccess(() -> Component.literal("§bAperçu affiché. Pour l'enregistrer : /energybuilder create ..."), false);
@@ -114,6 +176,10 @@ public final class EnergyBuilderMod implements ModInitializer {
                     .then(Commands.argument("name", StringArgument.word()).executes(c -> {
                         String name = StringArgument.getString(c, "name").toLowerCase();
                         ServerPlayer p = c.getSource().getPlayerOrException();
+                        if (targetBlockCenter(p) == null) {
+                            c.getSource().sendFailure(Component.literal("Vise un bloc pour placer le modèle au centre."));
+                            return 0;
+                        }
                         remember();
                         switch (name) {
                             case "portal" -> {
@@ -133,14 +199,14 @@ public final class EnergyBuilderMod implements ModInitializer {
                                 addPreset(p, "cube", 2.0f, 0.25f, 0.7f, 1.0f, 0.8f, 0.25f, 1.0f, "rotate", 0.35f);
                                 addPreset(p, "star", 2.8f, 1.0f, 0.65f, 0.2f, 1.0f, 0.95f, 0.5f, "pulse", 0.8f);
                             }
-                            case "star" -> addPreset(p, "star", 3.0f, 0.95f, 0.25f, 0.05f, 1.0f, 0.8f, 0.2f, "flicker", 1.0f);
+                            case "star" -> addPreset(p, "star", 3.0f, 0.95f, 0.25f, 0.05f, 1.0f, 0.8f, 0.2f, "static", 1.0f);
                             default -> {
                                 c.getSource().sendFailure(Component.literal("Modèles : portal, core, tunnel, reactor, crystal, star."));
                                 return 0;
                             }
                         }
                         saveEffects(c.getSource().getServer());
-                        c.getSource().sendSuccess(() -> Component.literal("§aModèle " + name + " ajouté à ta position."), false);
+                        c.getSource().sendSuccess(() -> Component.literal("§aModèle " + name + " ajouté avec ses particules."), false);
                         return 1;
                     })))
                 .then(Commands.literal("move")
@@ -301,20 +367,35 @@ public final class EnergyBuilderMod implements ModInitializer {
                 .then(Commands.literal("remove").then(Commands.argument("id",IntegerArgument.integer(0)).executes(c -> {
                     int id=IntegerArgument.getInteger(c,"id");
                     if(id>=EFFECTS.size()){c.getSource().sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return 0;}
-                    remember(); EFFECTS.remove(id);
-                    SELECTED.replaceAll((uuid, selectedId) -> selectedId > id ? selectedId - 1 : selectedId);
-                    SELECTED.entrySet().removeIf(entry -> entry.getValue() == id);
+                    remember(); removeEffectAt(c.getSource().getServer(), id);
                     saveEffects(c.getSource().getServer());
                     c.getSource().sendSuccess(() -> Component.literal("§aCréation supprimée."),false); return 1;
                 })))
+                .then(Commands.literal("remove-selected").executes(c -> {
+                    ServerPlayer player = c.getSource().getPlayerOrException();
+                    int id = SELECTED.getOrDefault(player.getUUID(), -1);
+                    if (id < 0 || id >= EFFECTS.size()) {
+                        c.getSource().sendFailure(Component.literal("Sélectionne un effet avec la baguette avant de le supprimer."));
+                        return 0;
+                    }
+                    remember();
+                    removeEffectAt(c.getSource().getServer(), id);
+                    saveEffects(c.getSource().getServer());
+                    c.getSource().sendSuccess(() -> Component.literal("§cEffet supprimé."), false);
+                    return 1;
+                }))
                 .then(Commands.literal("undo").executes(c -> {
                     if(UNDO.isEmpty()){c.getSource().sendFailure(Component.literal("Rien à annuler."));return 0;}
-                    REDO.push(copyEffects()); restore(UNDO.pop()); SELECTED.clear(); saveEffects(c.getSource().getServer());
+                    List<EnergyEffect> before = copyEffects();
+                    REDO.push(before); restore(UNDO.pop()); syncPresetDisplays(c.getSource().getServer(), before, EFFECTS);
+                    SELECTED.clear(); saveEffects(c.getSource().getServer());
                     c.getSource().sendSuccess(() -> Component.literal("§eDernière action annulée."),false); return 1;
                 }))
                 .then(Commands.literal("redo").executes(c -> {
                     if(REDO.isEmpty()){c.getSource().sendFailure(Component.literal("Rien à rétablir."));return 0;}
-                    UNDO.push(copyEffects()); restore(REDO.pop()); SELECTED.clear(); saveEffects(c.getSource().getServer());
+                    List<EnergyEffect> before = copyEffects();
+                    UNDO.push(before); restore(REDO.pop()); syncPresetDisplays(c.getSource().getServer(), before, EFFECTS);
+                    SELECTED.clear(); saveEffects(c.getSource().getServer());
                     c.getSource().sendSuccess(() -> Component.literal("§eAction rétablie."),false); return 1;
                 }))
                 .then(Commands.literal("export").then(Commands.argument("name",StringArgument.word()).executes(c -> {
@@ -330,12 +411,16 @@ public final class EnergyBuilderMod implements ModInitializer {
                     if(!Files.exists(file)){c.getSource().sendFailure(Component.literal("Fichier introuvable : "+file));return 0;}
                     try { List<EnergyEffect> imported=parseEffects(Files.readAllLines(file,StandardCharsets.UTF_8));
                         if(imported.isEmpty()){c.getSource().sendFailure(Component.literal("Fichier vide ou invalide."));return 0;}
-                        remember(); EFFECTS.addAll(imported); saveEffects(c.getSource().getServer());
+                        remember(); EFFECTS.addAll(imported);
+                        saveEffects(c.getSource().getServer());
                         c.getSource().sendSuccess(() -> Component.literal("§a"+imported.size()+" création(s) importée(s)."),false); return imported.size();
                     } catch(Exception ex){c.getSource().sendFailure(Component.literal("Échec import : "+ex.getMessage()));return 0;}
                 })))
                 .then(Commands.literal("clear").executes(c -> {
-                    remember(); EFFECTS.clear(); SELECTED.clear(); saveEffects(c.getSource().getServer());
+                    remember();
+                    for (EnergyEffect effect : EFFECTS) if (!effect.displayTag.isEmpty())
+                        removePresetDisplays(c.getSource().getServer(), effect);
+                    EFFECTS.clear(); SELECTED.clear(); saveEffects(c.getSource().getServer());
                     c.getSource().sendSuccess(() -> Component.literal("§cToutes les créations ont été supprimées."),false); return 1;
                 }))
             )
@@ -369,7 +454,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             +"§e/preview <forme> <rayon> <r> <g> <b> §7Aperçu temporaire\n"
             +"§e/preset <portal|core|tunnel|reactor|crystal|star> §7Modèle prêt à l'emploi\n"
             +"§e/list §7Lister | §e/select <id> §7Sélectionner | §e/deselect §7Désélectionner\n"
-            +"§e/selected §7Détails | §e/remove <id> §7Supprimer\n"
+            +"§e/selected §7Détails | §e/remove <id> §7Supprimer | §e/remove-selected §7Supprimer la sélection + displays\n"
             +"§e/move-selected <dx> <dy> <dz> §7Déplacer la sélection\n"
             +"§e/rotate-selected <x> <y> <z> §7Tourner | §e/scale-selected <facteur> §7Redimensionner\n"
             +"§e/gradient-selected <r> <g> <b> §7Dégradé\n"
@@ -385,7 +470,7 @@ public final class EnergyBuilderMod implements ModInitializer {
             +"§7RGB entre 0 et 1. Les exports sont dans config/energybuilder/exports.";
     }
 
-    private static boolean validShape(String s) { return List.of("circle","spiral","sphere","helix","double_helix","cube","star").contains(s); }
+    private static boolean validShape(String s) { return List.of("column","holo_column","energy_column","circle","spiral","sphere","helix","double_helix","cube","star").contains(s); }
     private static String rgb(float r,float g,float b) { return Math.round(r*255)+"/"+Math.round(g*255)+"/"+Math.round(b*255); }
     private static String safeName(String name) { return name.replaceAll("[^a-zA-Z0-9_-]","_"); }
     private static Path exportDir() { return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("energybuilder").resolve("exports"); }
@@ -402,9 +487,102 @@ public final class EnergyBuilderMod implements ModInitializer {
         if(id<0 || id>=EFFECTS.size()){source.sendFailure(Component.literal("ID invalide. Utilise /energybuilder list."));return null;}
         return EFFECTS.get(id);
     }
+    private static void removePresetDisplays(MinecraftServer server, EnergyEffect effect) {
+        if (effect.displayIds.isEmpty()) return;
+        for (ServerLevel level : server.getAllLevels()) {
+            if (!effect.dimension.equals(level.dimension().toString())) continue;
+            for (String id : effect.displayIds.split(",")) {
+                try {
+                    var entity = level.getEntity(UUID.fromString(id));
+                    if (entity instanceof Display.BlockDisplay display) display.discard();
+                } catch (IllegalArgumentException ignored) { }
+            }
+        }
+    }
+
+    private static void syncPresetDisplays(MinecraftServer server, List<EnergyEffect> before, List<EnergyEffect> after) {
+        java.util.Set<String> removed = new java.util.HashSet<>();
+        for (EnergyEffect effect : before)
+            if (!effect.displayTag.isEmpty() && removed.add(effect.displayTag)) removePresetDisplays(server, effect);
+        for (EnergyEffect effect : after)
+            if (!effect.displayIds.isEmpty()) removePresetDisplays(server, effect);
+    }
+
+    private static void removeEffectAt(MinecraftServer server, int id) {
+        EnergyEffect removed = EFFECTS.get(id);
+        if (!removed.displayTag.isEmpty()) {
+            removePresetDisplays(server, removed);
+            String group = removed.displayTag;
+            EFFECTS.removeIf(effect -> effect.displayTag.equals(group));
+            SELECTED.clear();
+        } else {
+            EFFECTS.remove(id);
+            SELECTED.replaceAll((uuid, selectedId) -> selectedId > id ? selectedId - 1 : selectedId);
+            SELECTED.entrySet().removeIf(entry -> entry.getValue() == id);
+        }
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack> customCreateCommand(String name, boolean centered) {
+        return Commands.literal(name)
+            .then(Commands.argument("shape", StringArgument.word())
+            .then(Commands.argument("radius", FloatArgument.floatArg(0.5f, 16))
+            .then(Commands.argument("red", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("green", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("blue", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("red2", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("green2", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("blue2", FloatArgument.floatArg(0,1))
+            .then(Commands.argument("mode", StringArgument.word())
+            .then(Commands.argument("speed", FloatArgument.floatArg(-5,5))
+            .then(Commands.argument("glow", FloatArgument.floatArg(0.1f,4.0f))
+                .executes(c -> createCustomEffect(c, centered)))))))))))));
+    }
+
+    private static int createCustomEffect(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c, boolean centered) {
+        String shape = StringArgument.getString(c, "shape").toLowerCase();
+        String mode = StringArgument.getString(c, "mode").toLowerCase();
+        if (!validShape(shape) || !List.of("rotate","orbit","pulse","breathe","wave","flicker","static").contains(mode)) {
+            c.getSource().sendFailure(Component.literal("Forme ou animation inconnue."));
+            return 0;
+        }
+        ServerPlayer player = c.getSource().getPlayer();
+        if (player == null) {
+            c.getSource().sendFailure(Component.literal("Cette commande doit être exécutée par un joueur."));
+            return 0;
+        }
+        var hit = player.pick(64.0, 1.0f, false);
+        if (!(hit instanceof net.minecraft.world.phys.BlockHitResult blockHit)
+                || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+            c.getSource().sendFailure(Component.literal("Vise un bloc pour placer l’effet."));
+            return 0;
+        }
+        var target = centered
+            ? new net.minecraft.world.phys.Vec3(blockHit.getBlockPos().getX() + 0.5, blockHit.getBlockPos().getY() + 0.5, blockHit.getBlockPos().getZ() + 0.5)
+            : blockHit.getLocation();
+        EnergyEffect effect = new EnergyEffect(player.level().dimension().toString(), target.x, target.y, target.z,
+            FloatArgument.getFloat(c,"radius"), shape,
+            FloatArgument.getFloat(c,"red"), FloatArgument.getFloat(c,"green"), FloatArgument.getFloat(c,"blue"));
+        effect.r2=FloatArgument.getFloat(c,"red2"); effect.g2=FloatArgument.getFloat(c,"green2"); effect.b2=FloatArgument.getFloat(c,"blue2");
+        effect.mode=mode; effect.speed=FloatArgument.getFloat(c,"speed"); effect.glow=FloatArgument.getFloat(c,"glow");
+        remember(); EFFECTS.add(effect); saveEffects(c.getSource().getServer());
+        String placement = centered ? "centré dans le bloc" : "placé au point visé";
+        c.getSource().sendSuccess(() -> Component.literal("§aEffet " + shape + " " + placement + " : " + String.format(java.util.Locale.ROOT, "%.1f, %.1f, %.1f", target.x, target.y, target.z)), false);
+        return 1;
+    }
+
     private static void addPreset(ServerPlayer p,String shape,float radius,float r,float g,float b,float r2,float g2,float b2,String mode,float speed) {
-        EnergyEffect e=new EnergyEffect(p.level().dimension().toString(),p.getX(),p.getY()+0.15,p.getZ(),radius,shape,r,g,b);
+        var center = targetBlockCenter(p);
+        if (center == null) return;
+        EnergyEffect e=new EnergyEffect(p.level().dimension().toString(),center.x,center.y,center.z,radius,shape,r,g,b);
         e.r2=r2;e.g2=g2;e.b2=b2;e.mode=mode;e.speed=speed;EFFECTS.add(e);
+    }
+
+    private static net.minecraft.world.phys.Vec3 targetBlockCenter(ServerPlayer player) {
+        var hit = player.pick(64.0, 1.0f, false);
+        if (!(hit instanceof net.minecraft.world.phys.BlockHitResult blockHit)
+                || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return null;
+        var pos = blockHit.getBlockPos();
+        return new net.minecraft.world.phys.Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
     }
     private static void remember() {
         UNDO.push(copyEffects()); while(UNDO.size()>30) UNDO.removeLast(); REDO.clear();
@@ -419,50 +597,190 @@ public final class EnergyBuilderMod implements ModInitializer {
             String[] p=line.split("\\t",-1);
             // Accept the first prototype's literal backslash-t separator and 9-field format.
             if(p.length==1 && line.contains("\\t")) p=line.split(java.util.regex.Pattern.quote("\\t"),-1);
-            if(p.length!=9 && p.length!=19)throw new IllegalArgumentException("Format de création non reconnu.");
+            if(p.length!=9 && p.length!=19 && p.length!=21 && p.length!=22)throw new IllegalArgumentException("Format de création non reconnu.");
             EnergyEffect e=new EnergyEffect(p[0],Double.parseDouble(p[1]),Double.parseDouble(p[2]),Double.parseDouble(p[3]),
                 Float.parseFloat(p[4]),p[5],Float.parseFloat(p[6]),Float.parseFloat(p[7]),Float.parseFloat(p[8]));
-            if(p.length==19){
+            if(p.length>=19){
                 e.r2=Float.parseFloat(p[9]);e.g2=Float.parseFloat(p[10]);e.b2=Float.parseFloat(p[11]);
                 e.rotX=Float.parseFloat(p[12]);e.rotY=Float.parseFloat(p[13]);e.rotZ=Float.parseFloat(p[14]);
                 e.mode=p[15];e.speed=Float.parseFloat(p[16]);e.glow=Float.parseFloat(p[17]);e.phase=Float.parseFloat(p[18]);
             }
+            if(p.length>=21){e.displayTag=p[19];e.displayPreset=p[20];}
+            if(p.length==22)e.displayIds=p[21];
             parsed.add(e);
         } return parsed;
     }
 
     private void registerWandUse() {
-        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player,level,hand)->{
-            if(!(player instanceof ServerPlayer sp))return net.minecraft.world.InteractionResult.PASS;
-            var stack=player.getItemInHand(hand);
-            if(!stack.is(net.minecraft.world.item.Items.BLAZE_ROD)||!stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)
-                ||!WAND_NAME.equals(stack.getHoverName().getString()))return net.minecraft.world.InteractionResult.PASS;
-            if (hand != net.minecraft.world.InteractionHand.MAIN_HAND) return net.minecraft.world.InteractionResult.PASS;
-            int nearest = -1; double best = 64.0;
-            for (int i=0;i<EFFECTS.size();i++) {
-                EnergyEffect e = EFFECTS.get(i);
-                if (!e.dimension.equals(sp.level().dimension().toString())) continue;
-                double dx=e.x-sp.getX(), dy=e.y-(sp.getY()+sp.getEyeHeight()), dz=e.z-sp.getZ();
-                double d=dx*dx+dy*dy+dz*dz;
-                if(d<best){best=d;nearest=i;}
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
+            if (!(player instanceof ServerPlayer sp) || hand != net.minecraft.world.InteractionHand.MAIN_HAND)
+                return net.minecraft.world.InteractionResult.PASS;
+
+            var stack = sp.getItemInHand(hand);
+            EditSession session = EDITING.get(sp.getUUID());
+            if (isWand(stack)) {
+                if (session != null) {
+                    exitEditMode(sp);
+                    sp.sendSystemMessage(Component.literal("§7Mode édition fermé : hotbar restaurée."));
+                    return net.minecraft.world.InteractionResult.SUCCESS;
+                }
+
+                int nearest = -1;
+                double best = 64.0;
+                for (int i = 0; i < EFFECTS.size(); i++) {
+                    EnergyEffect effect = EFFECTS.get(i);
+                    if (!effect.dimension.equals(sp.level().dimension().toString())) continue;
+                    double dx = effect.x - sp.getX();
+                    double dy = effect.y - (sp.getY() + sp.getEyeHeight());
+                    double dz = effect.z - sp.getZ();
+                    double distance = dx * dx + dy * dy + dz * dz;
+                    if (distance < best) { best = distance; nearest = i; }
+                }
+
+                if (nearest >= 0) {
+                    SELECTED.put(sp.getUUID(), nearest);
+                    enterEditMode(sp);
+                    EnergyEffect picked = EFFECTS.get(nearest);
+                    sp.sendSystemMessage(Component.literal("§bCréation #" + nearest + " sélectionnée (" + picked.shape + ")."));
+                    sp.sendSystemMessage(Component.literal("§7Hotbar édition : clic droit sur un outil. La wand reste dans son slot pour restaurer l’inventaire."));
+                } else {
+                    createPulse(sp);
+                    sp.sendSystemMessage(Component.literal("§aAucune création proche : impulsion énergétique !"));
+                }
+                return net.minecraft.world.InteractionResult.SUCCESS;
             }
-            if(nearest>=0) {
-                SELECTED.put(sp.getUUID(),nearest);
-                EnergyEffect picked=EFFECTS.get(nearest);
-                sp.sendSystemMessage(Component.literal("§bEnergy Builder : création #"+nearest+" sélectionnée ("+picked.shape+")."));
-            } else {
-                createPulse(sp);
-                sp.sendSystemMessage(Component.literal("§aAucune création proche : impulsion énergétique !"));
+
+            if (session != null) {
+                int slot = sp.getInventory().getSelectedSlot();
+                int tool = slot < session.wandSlot ? slot : slot - 1;
+                if (tool >= 0 && tool < 8) applyEditTool(sp, session, tool);
+                return net.minecraft.world.InteractionResult.SUCCESS;
             }
-            return net.minecraft.world.InteractionResult.SUCCESS;
+            return net.minecraft.world.InteractionResult.PASS;
+        });
+
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            if (EDITING.containsKey(handler.player.getUUID())) exitEditMode(handler.player);
         });
     }
+
+    private static boolean isWand(net.minecraft.world.item.ItemStack stack) {
+        return stack.is(net.minecraft.world.item.Items.BLAZE_ROD)
+            && stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)
+            && WAND_NAME.equals(stack.getHoverName().getString());
+    }
+
+    private static void enterEditMode(ServerPlayer player) {
+        var inventory = player.getInventory();
+        int wandSlot = inventory.getSelectedSlot();
+        net.minecraft.world.item.ItemStack[] original = new net.minecraft.world.item.ItemStack[9];
+        for (int i = 0; i < 9; i++) original[i] = inventory.getItem(i).copy();
+        EditSession session = new EditSession(original, wandSlot, inventory.getSelectedSlot());
+        EDITING.put(player.getUUID(), session);
+
+        String[] labels = {
+            "Tourner −15°", "Tourner +15°", "Monter", "Descendre",
+            "Agrandir", "Réduire", "Changer axe", "Supprimer l’effet"
+        };
+        net.minecraft.world.item.Item[] icons = {
+            net.minecraft.world.item.Items.CLOCK, net.minecraft.world.item.Items.CLOCK,
+            net.minecraft.world.item.Items.ARROW, net.minecraft.world.item.Items.ARROW,
+            net.minecraft.world.item.Items.SLIME_BALL, net.minecraft.world.item.Items.MAGMA_CREAM,
+            net.minecraft.world.item.Items.COMPASS, net.minecraft.world.item.Items.BARRIER
+        };
+        int tool = 0;
+        for (int slot = 0; slot < 9; slot++) {
+            if (slot == wandSlot) continue;
+            inventory.setItem(slot, namedEditTool(icons[tool], labels[tool]));
+            tool++;
+        }
+        inventory.setChanged();
+        player.inventoryMenu.broadcastChanges();
+    }
+
+    private static net.minecraft.world.item.ItemStack namedEditTool(net.minecraft.world.item.Item item, String name) {
+        net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(item);
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("§b" + name));
+        return stack;
+    }
+
+    private static void exitEditMode(ServerPlayer player) {
+        EditSession session = EDITING.remove(player.getUUID());
+        if (session == null) return;
+        var inventory = player.getInventory();
+        for (int i = 0; i < 9; i++) inventory.setItem(i, session.originalItems[i].copy());
+        inventory.setSelectedSlot(session.originalSelectedSlot);
+        inventory.setChanged();
+        player.inventoryMenu.broadcastChanges();
+    }
+
+    private static void applyEditTool(ServerPlayer player, EditSession session, int tool) {
+        int id = SELECTED.getOrDefault(player.getUUID(), -1);
+        if (id < 0 || id >= EFFECTS.size()) {
+            player.sendSystemMessage(Component.literal("§cAucune création sélectionnée."));
+            return;
+        }
+
+        if (tool == 6) {
+            session.rotationAxis = (session.rotationAxis + 1) % 3;
+            String axis = session.rotationAxis == 0 ? "X" : session.rotationAxis == 1 ? "Y" : "Z";
+            player.sendSystemMessage(Component.literal("§bAxe de rotation : " + axis));
+            return;
+        }
+        if (tool == 7) {
+            remember();
+            removeEffectAt(((ServerLevel) player.level()).getServer(), id);
+            saveEffects(((ServerLevel) player.level()).getServer());
+            exitEditMode(player);
+            player.sendSystemMessage(Component.literal("§cEffet supprimé · inventaire restauré."));
+            return;
+        }
+
+        EnergyEffect effect = EFFECTS.get(id);
+        remember();
+        String message;
+        switch (tool) {
+            case 0 -> { rotateEffect(effect, session.rotationAxis, -15.0f); message = "Rotation −15°"; }
+            case 1 -> { rotateEffect(effect, session.rotationAxis, 15.0f); message = "Rotation +15°"; }
+            case 2 -> { effect.y += 0.25; message = "Déplacé vers le haut"; }
+            case 3 -> { effect.y -= 0.25; message = "Déplacé vers le bas"; }
+            case 4 -> { effect.radius = Math.min(64.0f, effect.radius * 1.1f); message = "Taille +10 %"; }
+            case 5 -> { effect.radius = Math.max(0.25f, effect.radius / 1.1f); message = "Taille −10 %"; }
+            default -> { return; }
+        }
+        saveEffects(((ServerLevel) player.level()).getServer());
+        player.sendSystemMessage(Component.literal("§a" + message + " · axe " + (session.rotationAxis == 0 ? "X" : session.rotationAxis == 1 ? "Y" : "Z")));
+    }
+
+    private static void rotateEffect(EnergyEffect effect, int axis, float degrees) {
+        if (axis == 0) effect.rotX += degrees;
+        else if (axis == 1) effect.rotY += degrees;
+        else effect.rotZ += degrees;
+    }
+
+    private static final class EditSession {
+        private final net.minecraft.world.item.ItemStack[] originalItems;
+        private final int wandSlot;
+        private final int originalSelectedSlot;
+        private int rotationAxis = 1;
+
+        private EditSession(net.minecraft.world.item.ItemStack[] originalItems, int wandSlot, int originalSelectedSlot) {
+            this.originalItems = originalItems;
+            this.wandSlot = wandSlot;
+            this.originalSelectedSlot = originalSelectedSlot;
+        }
+    }
+
     private static void createPulse(ServerPlayer p) {
         ServerLevel level=p.level();DustParticleOptions dust=new DustParticleOptions(0x26BFFF,1.8f);
         for(int i=0;i<64;i++){double a=Math.PI*2*i/64;level.sendParticles(dust,p.getX()+Math.cos(a)*1.6,p.getY()+1,p.getZ()+Math.sin(a)*1.6,1,0,0,0,0);}
     }
 
     private static void renderEffect(ServerLevel level,EnergyEffect e,long tick,boolean preview) {
+        if (e.shape.equals("column") || e.shape.equals("holo_column") || e.shape.equals("energy_column")) {
+            renderColumn(level, e, tick, preview);
+            return;
+        }
         int points=e.shape.equals("sphere")?120:(e.shape.equals("star")?80:(e.shape.equals("cube")?48:(e.shape.equals("double_helix")?72:(e.shape.equals("spiral")||e.shape.equals("helix")?80:64))));
         double time=tick*0.025*e.speed;
         double pulse=(e.mode.equals("pulse")||e.mode.equals("breathe"))?1.0+(e.mode.equals("breathe")?0.2:0.12)*Math.sin(tick*0.08*e.speed):1.0;
@@ -490,20 +808,115 @@ public final class EnergyBuilderMod implements ModInitializer {
             float blend=(float)t;
             int color=blendColor(e.red,e.green,e.blue,e.r2,e.g2,e.b2,blend);
             float size=preview?1.35f:e.glow;
-            level.sendParticles(new DustParticleOptions(color,size),e.x+x3,e.y+y3,e.z+z2,1,0,0,0,0);
+            emitDust(level, color, size, e.x+x3, e.y+y3, e.z+z2);
             if(!preview && e.glow>1.0f && i%3==0)
-                level.sendParticles(new DustParticleOptions(color,Math.min(4.0f,e.glow+0.7f)),e.x+x3,e.y+y3,e.z+z2,1,0,0,0,0);
+                emitDust(level, color, Math.min(4.0f,e.glow+0.7f), e.x+x3, e.y+y3, e.z+z2);
         }
     }
+    private static void renderColumn(ServerLevel level, EnergyEffect e, long tick, boolean preview) {
+        int segments = e.shape.equals("holo_column") ? 64 : 48;
+        double time = tick * 0.025 * e.speed;
+        double height = Math.max(3.0, e.radius * 2.8);
+        double width = Math.max(0.08, e.radius * 0.16);
+        double pulse = (e.mode.equals("pulse") || e.mode.equals("breathe"))
+            ? 1.0 + 0.12 * Math.sin(tick * 0.08 * e.speed) : 1.0;
+
+        for (int i = 0; i < segments; i++) {
+            double t = (double) i / (segments - 1);
+            double y = e.y + (t - 0.5) * height;
+            if (e.mode.equals("wave")) y += Math.sin(tick * 0.05 * e.speed + t * Math.PI * 4) * 0.08;
+            if (e.mode.equals("flicker") && Math.sin(tick * 0.31 + i * 12.9898) < -0.25) continue;
+            int color = blendColor(e.red, e.green, e.blue, e.r2, e.g2, e.b2, (float) t);
+            float coreSize = preview ? 1.5f : Math.min(4.0f, e.glow + 1.15f);
+            float edgeSize = preview ? 0.8f : Math.max(0.35f, e.glow * 0.55f);
+
+            if (e.shape.equals("column")) {
+                emitDust(level, color, coreSize, e.x, y, e.z);
+                for (int side = 0; side < 4; side++) {
+                    double angle = side * Math.PI / 2 + time * (e.mode.equals("rotate") ? 0.12 : 0.0);
+                    emitDust(level, color, edgeSize, e.x + Math.cos(angle) * width * pulse, y,
+                        e.z + Math.sin(angle) * width * pulse);
+                }
+            } else if (e.shape.equals("holo_column")) {
+                double orbit = e.mode.equals("rotate") || e.mode.equals("orbit") ? time * 0.35 : 0;
+                for (int corner = 0; corner < 4; corner++) {
+                    double angle = Math.PI / 4 + corner * Math.PI / 2 + orbit;
+                    emitDust(level, color, edgeSize, e.x + Math.cos(angle) * e.radius * 0.48,
+                        y, e.z + Math.sin(angle) * e.radius * 0.48);
+                }
+                if (i % 3 == 0) emitDust(level, color, coreSize * 0.72f, e.x, y, e.z);
+            } else {
+                emitDust(level, color, coreSize, e.x, y, e.z);
+                double spin = e.mode.equals("rotate") || e.mode.equals("orbit") ? time : 0;
+                for (int strand = 0; strand < 2; strand++) {
+                    double angle = t * Math.PI * 8 + strand * Math.PI + spin;
+                    double radius = width * 2.6 * pulse;
+                    emitDust(level, color, edgeSize, e.x + Math.cos(angle) * radius, y,
+                        e.z + Math.sin(angle) * radius);
+                }
+            }
+        }
+
+        int ringPoints = 16;
+        double ringRadius = e.shape.equals("holo_column") ? e.radius * 0.48 : width * 1.2;
+        for (int end = -1; end <= 1; end += 2) {
+            double y = e.y + end * height * 0.5;
+            for (int i = 0; i < ringPoints; i++) {
+                double angle = (Math.PI * 2 * i / ringPoints) + time * (e.mode.equals("rotate") ? 0.15 : 0.0);
+                int color = blendColor(e.red, e.green, e.blue, e.r2, e.g2, e.b2, end < 0 ? 0.0f : 1.0f);
+                emitDust(level, color, preview ? 0.9f : Math.max(0.4f, e.glow * 0.65f),
+                    e.x + Math.cos(angle) * ringRadius, y, e.z + Math.sin(angle) * ringRadius);
+            }
+        }
+    }
+
+    private static void emitDust(ServerLevel level, int color, float size, double x, double y, double z) {
+        if (dotCollector != null) dotCollector.add(new EffectDot(x, y, z, color, size));
+        else level.sendParticles(new DustParticleOptions(color, size), x, y, z, 1, 0, 0, 0, 0);
+    }
+
+    private record EffectDot(double x, double y, double z, int color, float size) {}
+
+    private static String encodeDots(String dimension, List<EffectDot> dots) {
+        StringBuilder out = new StringBuilder(dimension).append('\n');
+        for (EffectDot dot : dots) {
+            out.append(dot.x).append(',').append(dot.y).append(',').append(dot.z).append(',')
+                .append(dot.color).append(',').append(dot.size).append(';');
+        }
+        return out.toString();
+    }
+
     private static int blendColor(float r1,float g1,float b1,float r2,float g2,float b2,float t) {
         int r=Math.round((r1+(r2-r1)*t)*255),g=Math.round((g1+(g2-g1)*t)*255),b=Math.round((b1+(b2-b1)*t)*255);
         return (r<<16)|(g<<8)|b;
     }
     private static void tickEffects(MinecraftServer server) {
-        animationTick++;if(animationTick%4!=0)return;
-        for(ServerLevel level:server.getAllLevels()){String dim=level.dimension().toString();
-            for(EnergyEffect e:EFFECTS)if(e.dimension.equals(dim)&&!e.mode.equals("static"))renderEffect(level,e,animationTick,false);
-            else if(e.dimension.equals(dim)&&animationTick%20==0)renderEffect(level,e,animationTick,false);
+        for (EnergyEffect effect : EFFECTS)
+            if (!effect.displayIds.isEmpty()) removePresetDisplays(server, effect);
+        animationTick++;
+        if (animationTick % 4 != 0) return;
+
+        for (ServerLevel level : server.getAllLevels()) {
+            String dimension = level.dimension().toString();
+            List<EffectDot> dots = new ArrayList<>();
+            dotCollector = dots;
+            try {
+                for (EnergyEffect effect : EFFECTS) {
+                    if (!effect.dimension.equals(dimension)) continue;
+                    if (effect.mode.equals("flicker") && animationTick % 32 >= 12) continue;
+                    if (!effect.mode.equals("static")) renderEffect(level, effect, animationTick, false);
+                    else if (animationTick % 20 == 0) renderEffect(level, effect, animationTick, false);
+                }
+            } finally {
+                dotCollector = null;
+            }
+            if (!dots.isEmpty()) {
+                EffectsDotsPayload payload = new EffectsDotsPayload(encodeDots(dimension, dots));
+                for (ServerPlayer player : level.players()) {
+                    if (ServerPlayNetworking.canSend(player, EffectsDotsPayload.TYPE))
+                        ServerPlayNetworking.send(player, payload);
+                }
+            }
         }
     }
     private static void loadEffects(MinecraftServer server) {
@@ -521,16 +934,17 @@ public final class EnergyBuilderMod implements ModInitializer {
 
     private static final class EnergyEffect {
         final String dimension; double x,y,z; float radius,red,green,blue,r2, g2,b2,rotX,rotY,rotZ,speed=1,glow=1.2f,phase;
-        String shape,mode="rotate";
+        String shape,mode="rotate",displayTag="",displayPreset="",displayIds="";
         EnergyEffect(String dimension,double x,double y,double z,float radius,String shape,float red,float green,float blue){
             this.dimension=dimension;this.x=x;this.y=y;this.z=z;this.radius=radius;this.shape=shape;
             this.red=red;this.green=green;this.blue=blue;this.r2=red;this.g2=green;this.b2=blue;
         }
         EnergyEffect copy(){EnergyEffect e=new EnergyEffect(dimension,x,y,z,radius,shape,red,green,blue);
-            e.r2=r2;e.g2=g2;e.b2=b2;e.rotX=rotX;e.rotY=rotY;e.rotZ=rotZ;e.speed=speed;e.glow=glow;e.phase=phase;e.mode=mode;return e;}
+            e.r2=r2;e.g2=g2;e.b2=b2;e.rotX=rotX;e.rotY=rotY;e.rotZ=rotZ;e.speed=speed;e.glow=glow;e.phase=phase;e.mode=mode;
+            e.displayTag=displayTag;e.displayPreset=displayPreset;e.displayIds=displayIds;return e;}
         String serialize(){return String.join("\t",dimension,Double.toString(x),Double.toString(y),Double.toString(z),
             Float.toString(radius),shape,Float.toString(red),Float.toString(green),Float.toString(blue),
             Float.toString(r2),Float.toString(g2),Float.toString(b2),Float.toString(rotX),Float.toString(rotY),
-            Float.toString(rotZ),mode,Float.toString(speed),Float.toString(glow),Float.toString(phase));}
+            Float.toString(rotZ),mode,Float.toString(speed),Float.toString(glow),Float.toString(phase),displayTag,displayPreset,displayIds);}
     }
 }
