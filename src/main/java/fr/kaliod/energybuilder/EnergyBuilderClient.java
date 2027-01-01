@@ -9,6 +9,7 @@ import java.util.List;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
@@ -18,6 +19,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.resources.Identifier;
 
 public final class EnergyBuilderClient implements ClientModInitializer {
@@ -30,6 +32,37 @@ public final class EnergyBuilderClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        ClientPlayNetworking.registerGlobalReceiver(EffectsDotsPayload.TYPE, (payload, context) -> {
+            Minecraft client = context.client();
+            if (client.level == null || client.player == null) return;
+            String data = payload.data();
+            int newline = data.indexOf('\\n');
+            if (newline < 0 || !client.level.dimension().toString().equals(data.substring(0, newline))) return;
+
+            double maxDistance = client.options.getEffectiveRenderDistance() * 16.0;
+            double maxDistanceSquared = maxDistance * maxDistance;
+            double px = client.player.getX(), py = client.player.getY(), pz = client.player.getZ();
+            String[] dots = data.substring(newline + 1).split(";");
+            for (String dot : dots) {
+                if (dot.isEmpty()) continue;
+                String[] values = dot.split(",");
+                if (values.length != 5) continue;
+                try {
+                    double x = Double.parseDouble(values[0]);
+                    double y = Double.parseDouble(values[1]);
+                    double z = Double.parseDouble(values[2]);
+                    int color = Integer.parseInt(values[3]);
+                    float size = Float.parseFloat(values[4]);
+                    double dx = x - px, dy = y - py, dz = z - pz;
+                    if (dx * dx + dy * dy + dz * dz > maxDistanceSquared) continue;
+                    client.level.addParticle(new DustParticleOptions(color, size),
+                        true, true, x, y, z, 0.0, 0.0, 0.0);
+                } catch (NumberFormatException ignored) {
+                    // Ignore malformed points rather than interrupting the client particle loop.
+                }
+            }
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (OPEN.consumeClick() || OPEN_FALLBACK.consumeClick()) {
                 if (client.player != null) client.gui.setScreen(new BuilderScreen());
