@@ -56,7 +56,7 @@ public final class EnergyBuilderClient implements ClientModInitializer {
                     double dx = x - px, dy = y - py, dz = z - pz;
                     if (dx * dx + dy * dy + dz * dz > maxDistanceSquared) continue;
                     client.level.addParticle(new DustParticleOptions(color, size),
-                        true, true, x, y, z, 0.0, 0.0, 0.0);
+                        false, true, x, y, z, 0.0, 0.0, 0.0);
                 } catch (NumberFormatException ignored) {
                     // Ignore malformed points rather than interrupting the client particle loop.
                 }
